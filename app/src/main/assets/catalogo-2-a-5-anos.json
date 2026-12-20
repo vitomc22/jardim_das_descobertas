@@ -1,0 +1,222 @@
+[
+  {
+    "titulo": "Caixas e potes de encaixe (tampa e recipiente)",
+    "faixa_etaria": "2-3",
+    "eixo": "motor",
+    "modo": "offline_casa",
+    "url": "https://www.tempojunto.com/",
+    "fonte": "TempoJunto",
+    "bncc_ou_foco": "Coordenação motora fina, movimento de pinça e noção espacial de encaixe com itens domésticos.",
+    "observacao_triagem": "Sem tela, custo zero, sem leitura. Filtrar posts patrocinados ao coletar novas receitas."
+  },
+  {
+    "titulo": "Massinha de modelar com tampinhas de garrafa",
+    "faixa_etaria": "2-3",
+    "eixo": "motor",
+    "modo": "offline_casa",
+    "url": "https://www.tempojunto.com/",
+    "fonte": "TempoJunto",
+    "bncc_ou_foco": "Força dos dedos, encaixe e impressão de formas circulares com mediação adulta.",
+    "observacao_triagem": "Supervisionar uso de tampinhas com crianças menores."
+  },
+  {
+    "titulo": "Separação e pareamento de cores com copos e objetos",
+    "faixa_etaria": "2-3",
+    "eixo": "logica",
+    "modo": "offline_casa",
+    "url": "https://www.tempojunto.com/",
+    "fonte": "TempoJunto",
+    "bncc_ou_foco": "Categorização e nomeação inicial de cores primárias (azul, vermelho, amarelo, verde).",
+    "observacao_triagem": "Atividade sem leitura, 100% prática em casa."
+  },
+  {
+    "titulo": "Livros para bebês e livros só de imagens (Conta pra Mim)",
+    "faixa_etaria": "2-3",
+    "eixo": "linguagem",
+    "modo": "pdf_imprimir",
+    "url": "https://www.gov.br/mec/pt-br/conta-pra-mim",
+    "fonte": "MEC — Conta pra Mim",
+    "bncc_ou_foco": "Vocabulário receptivo/expressivo, apontar e nomear figuras, narrativa visual compartilhada com adulto.",
+    "observacao_triagem": "PDFs públicos gratuitos do MEC em pt-BR, sem anúncios ou paywall."
+  },
+  {
+    "titulo": "Brincando com rimas e parlendas (Crianças bem pequenas)",
+    "faixa_etaria": "2-3",
+    "eixo": "fonologia",
+    "modo": "offline_casa",
+    "url": "https://novaescola.org.br/planos-de-aula/educacao-infantil",
+    "fonte": "Nova Escola — Educação Infantil",
+    "bncc_ou_foco": "BNCC: Escuta, fala, pensamento e imaginação — ritmo, musicalidade e sons finais em parlendas curtas.",
+    "observacao_triagem": "Oral e mediado por adulto; não exige leitura nem tela."
+  },
+  {
+    "titulo": "Brincadeiras e contagem com parlenda (A Galinha do Vizinho)",
+    "faixa_etaria": "2-3",
+    "eixo": "numeracia",
+    "modo": "offline_casa",
+    "url": "https://novaescola.org.br/planos-de-aula/educacao-infantil",
+    "fonte": "Nova Escola — Educação Infantil",
+    "bncc_ou_foco": "BNCC: Espaço, tempo, quantidades, relações e transformações — contagem oral e manipulação de objetos até 3–5.",
+    "observacao_triagem": "Adaptar quantidade máxima para 3 na faixa 2-3 anos."
+  },
+  {
+    "titulo": "Guia de brincadeiras para famílias (expressão e vínculo)",
+    "faixa_etaria": "2-3",
+    "eixo": "socioemocional",
+    "modo": "pdf_imprimir",
+    "url": "https://www.fmcsv.org.br/pt-br/biblioteca/",
+    "fonte": "FMCSV (com Itaú Social e TempoJunto)",
+    "bncc_ou_foco": "BNCC: O eu, o outro e o nós — vínculo afetivo, expressão de necessidades/sentimentos e imitação de rotinas.",
+    "observacao_triagem": "Gratuito na biblioteca da FMCSV; alguns downloads exigem cadastro informativo gratuito (sem cartão)."
+  },
+  {
+    "titulo": "GCompris — Descoberta de cores e formas (nível 1 estrela)",
+    "faixa_etaria": "2-3",
+    "eixo": "logica",
+    "modo": "app_mediado",
+    "url": "https://gcompris.net/index-pt_BR.html",
+    "fonte": "GCompris (pt-BR)",
+    "bncc_ou_foco": "Reconhecimento e associação de cores e formas básicas em sessão curta acompanhada por adulto.",
+    "observacao_triagem": "Software livre offline, sem anúncios, pt-BR. Na faixa 2-3 usar somente em modo app_mediado."
+  },
+  {
+    "titulo": "Jogo de encaixe caseiro com contorno de blocos no papel",
+    "faixa_etaria": "3-4",
+    "eixo": "motor",
+    "modo": "offline_casa",
+    "url": "https://www.tempojunto.com/",
+    "fonte": "TempoJunto",
+    "bncc_ou_foco": "Coordenação olho-mão, percepção de silhuetas, formas geométricas e tamanhos (grande/pequeno).",
+    "observacao_triagem": "Reaproveita blocos e cartolina já disponíveis em casa."
+  },
+  {
+    "titulo": "Classificação com prendedores de roupa e bordas coloridas",
+    "faixa_etaria": "3-4",
+    "eixo": "motor",
+    "modo": "offline_casa",
+    "url": "https://www.tempojunto.com/",
+    "fonte": "TempoJunto",
+    "bncc_ou_foco": "Fortalecimento muscular dos dedos (movimento de pinça) e pareamento de cores.",
+    "observacao_triagem": "Sem tela e sem custo adicional."
+  },
+  {
+    "titulo": "Livros de poesia, cantigas e quadrinhas (Conta pra Mim)",
+    "faixa_etaria": "3-4",
+    "eixo": "fonologia",
+    "modo": "pdf_imprimir",
+    "url": "https://www.gov.br/mec/pt-br/conta-pra-mim",
+    "fonte": "MEC — Conta pra Mim",
+    "bncc_ou_foco": "Consciência fonológica lúdica por meio de rimas, trava-línguas e cantigas ilustradas em pt-BR.",
+    "observacao_triagem": "Inclui partituras e PDFs para leitura compartilhada e impressão."
+  },
+  {
+    "titulo": "Problemas de contagem no jogo de boliche caseiro",
+    "faixa_etaria": "3-4",
+    "eixo": "numeracia",
+    "modo": "offline_casa",
+    "url": "https://novaescola.org.br/planos-de-aula/educacao-infantil",
+    "fonte": "Nova Escola — Educação Infantil",
+    "bncc_ou_foco": "BNCC: Contagem de pinos derrubados, correspondência termo a termo e placar simples com risquinhos.",
+    "observacao_triagem": "Plano gratuito com materiais recicláveis (garrafas PET e bola leve)."
+  },
+  {
+    "titulo": "Espelho, imitação e reconhecimento de expressões faciais",
+    "faixa_etaria": "3-4",
+    "eixo": "socioemocional",
+    "modo": "offline_casa",
+    "url": "https://novaescola.org.br/planos-de-aula/educacao-infantil",
+    "fonte": "Nova Escola — Educação Infantil",
+    "bncc_ou_foco": "BNCC: O eu, o outro e o nós / Corpo, gestos e movimentos — identificar alegria, tristeza, surpresa e raiva.",
+    "observacao_triagem": "Baseado em rodas de imitação e leitura de histórias ilustradas."
+  },
+  {
+    "titulo": "GCompris — Memória de pares, sons e instrumentos (1 estrela)",
+    "faixa_etaria": "3-4",
+    "eixo": "linguagem",
+    "modo": "app_mediado",
+    "url": "https://gcompris.net/index-pt_BR.html",
+    "fonte": "GCompris (pt-BR)",
+    "bncc_ou_foco": "Atenção auditiva, memória visual e discriminação de timbres e sequências sonoras.",
+    "observacao_triagem": "100% offline, sem anúncios e sem paywall. Filtrar apenas nível inicial (1 estrela)."
+  },
+  {
+    "titulo": "Alinhavos caseiros e traçado pré-escrita com formas largas",
+    "faixa_etaria": "4-5",
+    "eixo": "motor",
+    "modo": "offline_casa",
+    "url": "https://www.tempojunto.com/",
+    "fonte": "TempoJunto",
+    "bncc_ou_foco": "Destreza manual, coordenação óculo-manual e controle de traço largo preparatório para escrita.",
+    "observacao_triagem": "Usar papelão grosso furado e cadarço com ponta protegida."
+  },
+  {
+    "titulo": "Mosaicos geométricos e classificação dupla (cor + forma)",
+    "faixa_etaria": "4-5",
+    "eixo": "logica",
+    "modo": "offline_casa",
+    "url": "https://www.tempojunto.com/",
+    "fonte": "TempoJunto",
+    "bncc_ou_foco": "Percepção visual detalhada, cópia de padrões e classificação simultânea por dois atributos (cor e forma).",
+    "observacao_triagem": "Pode ser adaptado em papel colorido, feltro ou no tablet."
+  },
+  {
+    "titulo": "Sequência didática: Investigando palavras e rimas",
+    "faixa_etaria": "4-5",
+    "eixo": "fonologia",
+    "modo": "offline_casa",
+    "url": "https://novaescola.org.br/planos-de-aula/educacao-infantil",
+    "fonte": "Nova Escola — Educação Infantil",
+    "bncc_ou_foco": "BNCC: Crianças pequenas — identificar palavras que rimam, sons finais/iniciais e criação coletiva de versos.",
+    "observacao_triagem": "5 planos gratuitos alinhados à pré-escola."
+  },
+  {
+    "titulo": "GraphoGame Brasil — Sons das letras e consciência fonológica",
+    "faixa_etaria": "4-5",
+    "eixo": "fonologia",
+    "modo": "app_mediado",
+    "url": "https://www.graphogame.com/",
+    "fonte": "GraphoGame Brasil (MEC / InsCer-PUCRS)",
+    "bncc_ou_foco": "Associação grafema-fonema em pt-BR, rimas e sílabas iniciais em sessões curtas (10–15 min).",
+    "observacao_triagem": "Restringir à reta final (4-5 anos). ATENÇÃO: verificar na loja se a instalação oferece o modo gratuito/MEC sem paywall; descartar versões comerciais pagas."
+  },
+  {
+    "titulo": "Contagem de coleções e estimativa até 10",
+    "faixa_etaria": "4-5",
+    "eixo": "numeracia",
+    "modo": "offline_casa",
+    "url": "https://novaescola.org.br/planos-de-aula/educacao-infantil",
+    "fonte": "Nova Escola — Educação Infantil",
+    "bncc_ou_foco": "BNCC: Espaço, tempo, quantidades — estimativa, agrupamento e correspondência até 10 com objetos reais.",
+    "observacao_triagem": "Sem paywall e sem necessidade de impressão complexa."
+  },
+  {
+    "titulo": "Code.org — Curso A (Mapas Felizes e Sequenciamento pré-leitor)",
+    "faixa_etaria": "4-5",
+    "eixo": "logica",
+    "modo": "app_mediado",
+    "url": "https://studio.code.org/s/coursea",
+    "fonte": "Code.org (pt-BR)",
+    "bncc_ou_foco": "Pensamento computacional visual: direções (cima, baixo, esquerda, direita) e blocos de setas sem exigir leitura.",
+    "observacao_triagem": "Coletar apenas fases pré-leitoras iniciais (arrastar e soltar, Mapas Felizes e Scrat)."
+  },
+  {
+    "titulo": "Manual Brincarte — Jogos de turno, vínculo e linguagem",
+    "faixa_etaria": "4-5",
+    "eixo": "socioemocional",
+    "modo": "pdf_imprimir",
+    "url": "https://www.fmcsv.org.br/pt-br/biblioteca/",
+    "fonte": "FMCSV (acervo Ministério da Cidadania)",
+    "bncc_ou_foco": "Autorregulação emocional, espera de turno, empatia e comunicação verbal em família.",
+    "observacao_triagem": "Acervo gratuito na biblioteca da FMCSV; cadastro informativo gratuito pode ser pedido."
+  },
+  {
+    "titulo": "Livros de ficção e informativos ilustrados (Conta pra Mim)",
+    "faixa_etaria": "4-5",
+    "eixo": "linguagem",
+    "modo": "pdf_imprimir",
+    "url": "https://www.gov.br/mec/pt-br/conta-pra-mim",
+    "fonte": "MEC — Conta pra Mim",
+    "bncc_ou_foco": "Compreensão oral, ampliação de vocabulário e reconto de fábulas e contos curtos em pt-BR.",
+    "observacao_triagem": "Inclui opções em PDF para impressão e versões para colorir, zero anúncios."
+  }
+]

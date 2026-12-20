@@ -1,15 +1,15 @@
-// Port de curriculum.js + extra + toddler + variation.js para Kotlin.
-// A ordem das chamadas ao RNG é a mesma do JS: a mesma semente gera a mesma
-// pergunta (ParityTest confere 96/96 contra o JS original).
+// Currículo do Jardim das Descobertas (2 a 5 anos) — Kotlin puro, determinístico.
 package org.jardim.descobertas.kt
 
 import java.security.SecureRandom
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.max
-
+import kotlin.math.sin
 
 private const val M32 = 0xFFFFFFFFL
 
-/** mulberry32, igual a `Curriculum.random(seed)`; aritmética em Long mascarada para 32 bits. */
+/** mulberry32; aritmética em Long mascarada para 32 bits. */
 class Rng(seed: Long) {
     private var s = seed and M32
     fun next(): Double {
@@ -32,7 +32,7 @@ class Rng(seed: Long) {
     }
 }
 
-/** FNV-1a sobre a 1ª unidade UTF-16 de cada code point (como o JS). */
+/** FNV-1a sobre a 1ª unidade UTF-16 de cada code point. */
 fun hash(text: String): Long {
     var v = 2166136261L
     var i = 0
@@ -51,55 +51,94 @@ fun entrySeed(): Long = SecureRandom().nextInt().toLong() and M32
 data class Group(val id: String, val label: String, val name: String, val max: Int, val pairs: Int)
 data class Game(val id: String, val name: String, val skill: String, val icon: String, val color: String, val min: Int, val category: String)
 
+// Mantém os IDs internos ("little", "middle", "big") para compatibilidade com progresso salvo.
 val GROUPS = listOf(
     Group("little", "2–3 anos", "Primeiros passos", 3, 2),
-    Group("middle", "4–5 anos", "Mentes curiosas", 6, 3),
-    Group("big", "6–8 anos", "Grandes ideias", 12, 4),
+    Group("middle", "3–4 anos", "Pequenos exploradores", 5, 3),
+    Group("big", "4–5 anos", "Pré-escola criativa", 10, 4),
 )
 fun groupIndex(id: String) = max(0, GROUPS.indexOfFirst { it.id == id })
+fun groupAgeCode(groupId: String) = when (groupId) {
+    "little" -> "2-3"
+    "middle" -> "3-4"
+    else -> "4-5"
+}
 
 val GAMES = listOf(
+    // Coordenação motora (2–5 anos)
+    Game("drag_fit", "Encaixe das formas", "Arrastar e encaixar", "dragfit", "blue", 0, "motor"),
+    Game("puzzle", "Quebra-cabeça", "Montar figuras", "puzzle", "green", 1, "motor"),
+    Game("trace", "Caminho pontilhado", "Traçado pré-escrita", "trace", "purple", 1, "motor"),
+    // Fonologia e escuta (sem leitura)
+    Game("music", "Sons do jardim", "Memória musical", "music", "yellow", 0, "fonologia"),
+    Game("rhyme", "Qual rima com...?", "Rimas e sons finais", "rhyme", "pink", 1, "fonologia"),
+    Game("sound_start", "Mesmo som inicial", "Consciência fonológica", "sound", "peach", 1, "fonologia"),
+    // Socioemocional
+    Game("emotions", "Como está o rostinho?", "Reconhecer emoções", "emotion", "yellow", 0, "socioemocional"),
+    // Formas e espaço
     Game("colors", "Jardim das cores", "Reconhecer e associar", "flower", "pink", 0, "space"),
     Game("shapes", "Formas pelo caminho", "Percepção visual", "shapes", "blue", 0, "space"),
-    Game("count", "Vamos contar?", "Números e quantidades", "count", "yellow", 0, "math"),
-    Game("memory", "Pares da floresta", "Memória e atenção", "memory", "green", 0, "logic"),
-    Game("pattern", "O que vem depois?", "Sequências e lógica", "pattern", "purple", 1, "logic"),
-    Game("odd", "Um é diferente", "Observar e comparar", "odd", "peach", 0, "logic"),
-    Game("sum", "Somar sorrisos", "Primeiras operações", "sum", "yellow", 1, "math"),
-    Game("order", "Escada dos números", "Ordem e raciocínio", "order", "blue", 1, "math"),
-    Game("compare", "Onde tem mais?", "Comparar quantidades", "count", "yellow", 0, "math"),
     Game("sizes", "Grande ou pequeno?", "Comparar tamanhos", "shapes", "blue", 0, "space"),
     Game("position", "Onde está a flor?", "Posição no espaço", "flower", "green", 0, "space"),
     Game("shadow", "De quem é a sombra?", "Contornos e associação", "shapes", "purple", 0, "space"),
-    Game("sort", "Cada um no seu grupo", "Classificar e relacionar", "memory", "green", 0, "logic"),
-    Game("letters", "Letras companheiras", "Maiúsculas e minúsculas", "letters", "pink", 1, "language"),
-    Game("initial", "Começa com qual letra?", "Letra inicial das palavras", "letters", "peach", 1, "language"),
-    Game("vowels", "Jardim das vogais", "Reconhecer as vogais", "letters", "pink", 1, "language"),
-    Game("syllables", "Palavras em pedacinhos", "Contar sílabas", "letters", "purple", 2, "language"),
-    Game("word", "Palavra e desenho", "Leitura de palavras", "letters", "peach", 2, "language"),
-    Game("subtract", "Quantas ficaram?", "Subtração com imagens", "count", "yellow", 1, "math"),
-    Game("missing", "O número escondido", "Completar uma adição", "sum", "yellow", 2, "math"),
-    Game("tenframe", "Casinha dos dez", "Quantidades até dez", "count", "blue", 1, "math"),
-    Game("tens", "Dez de cada vez", "Dezenas e unidades", "order", "yellow", 2, "math"),
-    Game("clock", "Que horas são?", "Horas inteiras no relógio", "clock", "blue", 2, "math"),
-    Game("story", "Histórias do jardim", "Escutar e compreender", "book", "green", 1, "language"),
-    Game("twins", "Encontre o igual", "Associar objetos iguais", "memory", "green", 0, "logic"),
     Game("inside", "Dentro ou fora?", "Explorar posições", "container", "blue", 0, "space"),
     Game("fill", "Cheio ou vazio?", "Comparar recipientes", "cup", "yellow", 0, "space"),
+    Game("dual_sort", "Cor e forma juntas", "Classificação dupla", "dualsort", "blue", 1, "space"),
+    // Números (concretos até 10)
+    Game("count", "Vamos contar?", "Números e quantidades", "count", "yellow", 0, "math"),
+    Game("compare", "Onde tem mais?", "Comparar quantidades", "count", "yellow", 0, "math"),
+    Game("oneeach", "Um para cada amigo", "Relacionar um a um", "count", "peach", 0, "math"),
+    Game("sum", "Somar sorrisos", "Primeiras operações", "sum", "yellow", 1, "math"),
+    Game("order", "Escada dos números", "Ordem até dez", "order", "blue", 1, "math"),
+    Game("subtract", "Quantas ficaram?", "Subtração com imagens", "count", "yellow", 1, "math"),
+    Game("tenframe", "Casinha dos dez", "Quantidades até dez", "count", "blue", 1, "math"),
+    // Lógica e pensamento computacional visual
+    Game("memory", "Pares da floresta", "Memória e atenção", "memory", "green", 0, "logic"),
+    Game("odd", "Um é diferente", "Observar e comparar", "odd", "peach", 0, "logic"),
+    Game("sort", "Cada um no seu grupo", "Classificar e relacionar", "memory", "green", 0, "logic"),
+    Game("twins", "Encontre o igual", "Associar objetos iguais", "memory", "green", 0, "logic"),
     Game("tower", "Torres coloridas", "Copiar um modelo", "tower", "purple", 0, "logic"),
     Game("socks", "Meias companheiras", "Combinar cores e detalhes", "socks", "pink", 0, "logic"),
-    Game("oneeach", "Um para cada amigo", "Relacionar um a um", "count", "peach", 0, "math"),
-    Game("vocabulary", "Quem foi chamado?", "Ouvir e reconhecer", "book", "green", 0, "language"),
     Game("colorpath", "Caminho das cores", "Continuar uma repetição", "colorpath", "pink", 0, "logic"),
+    Game("pattern", "O que vem depois?", "Sequências e lógica", "pattern", "purple", 1, "logic"),
+    Game("arrows", "Caminho do coelho", "Sequência de setas", "arrows", "green", 2, "logic"),
+    // Linguagem e pré-alfabetização (letras somente em 4–5 anos)
+    Game("vocabulary", "Quem foi chamado?", "Ouvir e reconhecer", "book", "green", 0, "language"),
+    Game("story", "Histórias do jardim", "Escutar e compreender", "book", "green", 1, "language"),
+    Game("letters", "Letras companheiras", "Maiúsculas e minúsculas", "letters", "pink", 2, "language"),
+    Game("initial", "Começa com qual letra?", "Letra inicial das palavras", "letters", "peach", 2, "language"),
+    Game("vowels", "Jardim das vogais", "Reconhecer as vogais", "letters", "pink", 2, "language"),
+    Game("syllables", "Palavras em pedacinhos", "Contar sílabas", "letters", "purple", 2, "language"),
 )
 fun gameById(id: String) = GAMES.firstOrNull { it.id == id } ?: GAMES[0]
 
-val CATEGORIES = listOf("all" to "Todas", "math" to "Matemática", "logic" to "Lógica", "space" to "Formas e espaço", "language" to "Letras e histórias")
+val CATEGORIES = listOf(
+    "all" to "Todas",
+    "motor" to "Coordenação",
+    "fonologia" to "Sons e rimas",
+    "socioemocional" to "Emoções",
+    "math" to "Números",
+    "logic" to "Lógica",
+    "space" to "Formas e espaço",
+    "language" to "Letras e histórias",
+)
 
-private class Clr(val id: String, val name: String, val hex: String)
-private val COLORS = listOf(Clr("coral", "vermelha", "#eb6d58"), Clr("blue", "azul", "#589cd4"), Clr("yellow", "amarela", "#efbd46"), Clr("green", "verde", "#60a786"))
+private class Clr(val id: String, val nameMasc: String, val nameFem: String, val hex: String)
+private val COLORS = listOf(
+    Clr("coral", "vermelho", "vermelha", "#eb6d58"),
+    Clr("blue", "azul", "azul", "#589cd4"),
+    Clr("yellow", "amarelo", "amarela", "#efbd46"),
+    Clr("green", "verde", "verde", "#60a786"),
+)
 val SHAPES = listOf("circle", "triangle", "square", "star")
-fun shapeName(s: String) = when (s) { "circle" -> "círculo"; "triangle" -> "triângulo"; "square" -> "quadrado"; else -> "estrela" }
+fun shapeName(s: String) = when (s) {
+    "circle" -> "círculo"; "triangle" -> "triângulo"; "square" -> "quadrado"; else -> "estrela"
+}
+private fun shapeIsFem(s: String) = s == "star"
+private fun coloredShapeLabel(shape: String, color: Clr): String {
+    val cName = if (shapeIsFem(shape)) color.nameFem else color.nameMasc
+    return "${shapeName(shape)} $cName"
+}
 
 private class Word(val word: String, val icon: String, val syl: List<String>)
 private val WORDS = listOf(
@@ -124,6 +163,62 @@ private val OBJECTS = listOf(
     "fish" to "o peixe", "ball" to "a bola", "moon" to "a lua", "house" to "a casa", "sun" to "o sol",
 )
 
+private val ICON_LABELS = mapOf(
+    "apple" to "maçã", "flower" to "flor", "leaf" to "folha", "bird" to "passarinho", "bunny" to "coelho",
+    "cat" to "gato", "fish" to "peixe", "ball" to "bola", "moon" to "lua", "house" to "casa", "sun" to "sol",
+    "duck" to "pato", "spring" to "mola", "snail" to "caracol", "drum" to "tambor", "wing" to "asa",
+    "road" to "rua", "hand" to "mão", "bread" to "pão", "bee" to "abelha", "sheep" to "ovelha",
+    "ring" to "anel", "brush" to "pincel", "boot" to "bota", "drop" to "gota", "frog" to "sapo",
+)
+
+private data class RhymePair(val a: String, val b: String)
+private val RHYME_PAIRS = listOf(
+    RhymePair("cat", "duck"),    // gato / pato
+    RhymePair("ball", "spring"), // bola / mola
+    RhymePair("sun", "snail"),   // sol / caracol
+    RhymePair("flower", "drum"), // flor / tambor
+    RhymePair("house", "wing"),  // casa / asa
+    RhymePair("moon", "road"),   // lua / rua
+    RhymePair("bread", "hand"),  // pão / mão
+    RhymePair("bee", "sheep"),   // abelha / ovelha
+    RhymePair("ring", "brush"),  // anel / pincel
+    RhymePair("boot", "drop"),   // bota / gota
+)
+
+private val INITIAL_SOUND_GROUPS = mapOf(
+    "P" to listOf("duck", "fish", "brush"),  // pato, peixe, pincel
+    "B" to listOf("ball", "boot"),           // bola, bota
+    "G" to listOf("cat", "drop"),            // gato, gota
+    "M" to listOf("apple", "hand", "spring"),// maçã, mão, mola
+    "C" to listOf("house", "bunny", "snail"),// casa, coelho, caracol
+    "F" to listOf("flower", "leaf"),         // flor, folha
+    "A" to listOf("bee", "ring", "wing"),    // abelha, anel, asa
+    "S" to listOf("sun", "frog"),            // sol, sapo
+)
+
+private data class EmotionMeta(val id: String, val label: String, val adj: String)
+private val EMOTIONS = listOf(
+    EmotionMeta("happy", "alegria", "feliz"),
+    EmotionMeta("sad", "tristeza", "triste"),
+    EmotionMeta("angry", "raiva", "bravo"),
+    EmotionMeta("surprised", "surpresa", "surpreso"),
+    EmotionMeta("scared", "medo", "assustado"),
+)
+
+private data class EmotionStory(val text: String, val icon: String, val emotion: String)
+private val EMOTION_STORIES = listOf(
+    EmotionStory("Nina ganhou uma flor linda do seu amigo passarinho.", "flower", "happy"),
+    EmotionStory("O gato Bento caiu e deixou o sorvete no chão.", "cat", "sad"),
+    EmotionStory("Alguém derrubou a torre que Tito construiu com tanto cuidado.", "bird", "angry"),
+    EmotionStory("Uma caixa se abriu sozinha e saiu um balão colorido!", "ball", "surprised"),
+    EmotionStory("Veio um trovão bem forte e escuro lá fora.", "moon", "scared"),
+    EmotionStory("Bento achou a bola que estava perdida no jardim.", "ball", "happy"),
+    EmotionStory("O peixinho perdeu seu amigo perto da pedra do lago.", "fish", "sad"),
+    EmotionStory("Nina tentou encaixar o bloco e ele escapou três vezes.", "bunny", "angry"),
+    EmotionStory("O coelho encontrou um arco-íris gigante depois da chuva!", "sun", "surprised"),
+    EmotionStory("Uma borboleta pousou de repente bem no nariz do sapo.", "frog", "scared"),
+)
+
 // ---------------------------------------------------------------- modelo
 
 class Visual(val type: String, var kind: String = "", var color: String = "", val colors: List<String> = emptyList(), var number: Double = 0.0, val text: String = "")
@@ -137,10 +232,24 @@ class Presentation {
     var surface = "#fffaf0"; var itemColor = "#e87961"; var radius = 20; var itemGap = 4
     var rotation: List<Int> = List(24) { 0 }
 }
+
+data class FitPiece(val id: String, val shape: String, val color: String)
+data class DragFitData(val pieces: List<FitPiece>, val slotOrder: List<String>)
+data class PuzzleData(val icon: String, val cols: Int, val rows: Int, val order: List<Int>)
+data class TraceData(val name: String, val startIcon: String, val endIcon: String, val points: List<Pair<Float, Float>>)
+data class ArrowsData(val size: Int, val start: Pair<Int, Int>, val goal: Pair<Int, Int>, val rocks: Set<Pair<Int, Int>>, val solution: List<String>)
+data class MusicData(val padCount: Int, val sequence: List<Int>)
+
 class Question(val game: String) {
-    var prompt = ""; var hint = ""; var story = ""; var memory = false
+    var mode: String = "choice"
+    var prompt = ""; var spokenPrompt = ""; var hint = ""; var story = ""; var memory = false
     var options: List<Option> = emptyList(); var answer = 0
     var cards: List<Card> = emptyList(); var scene: Scene? = null
+    var dragFit: DragFitData? = null
+    var puzzle: PuzzleData? = null
+    var trace: TraceData? = null
+    var arrows: ArrowsData? = null
+    var music: MusicData? = null
     val presentation = Presentation()
     fun setOptions(r: Rng, correct: String, items: List<Option>) {
         options = r.shuffle(items)
@@ -152,8 +261,267 @@ private fun icon(kind: String, color: String = "") = Visual("icon", kind = kind,
 private fun num(n: Int) = Option("$n", "$n", Visual("number", number = n.toDouble()))
 private fun rangeEx(lo: Int, hi: Int, except: Int) = (lo..hi).filter { it != except }
 private fun <T> List<T>.takeN(n: Int) = take(n)
+private fun joinPt(names: List<String>): String = when (names.size) {
+    0 -> ""
+    1 -> names[0]
+    else -> names.dropLast(1).joinToString(", ") + " e " + names.last()
+}
 
-// ---------------------------------------------------------------- jogos
+// ---------------------------------------------------------------- jogos novos (2–5 anos)
+
+private fun buildTracePoints(kind: String): Triple<String, Pair<String, String>, List<Pair<Float, Float>>> {
+    val count = 20
+    return when (kind) {
+        "line" -> Triple(
+            "linha reta", "bunny" to "apple",
+            (0 until count).map { i ->
+                val t = i.toFloat() / (count - 1)
+                (0.12f + t * 0.76f) to 0.50f
+            },
+        )
+        "arc" -> Triple(
+            "arco", "bee" to "flower",
+            (0 until count).map { i ->
+                val t = i.toFloat() / (count - 1)
+                val x = 0.12f + t * 0.76f
+                val y = 0.76f - sin(t * PI).toFloat() * 0.52f
+                x to y
+            },
+        )
+        "wave" -> Triple(
+            "ondinha", "fish" to "drop",
+            (0 until count).map { i ->
+                val t = i.toFloat() / (count - 1)
+                val x = 0.12f + t * 0.76f
+                val y = 0.50f - sin(t * 2.0 * PI).toFloat() * 0.28f
+                x to y
+            },
+        )
+        "lshape" -> Triple(
+            "curva em L", "snail" to "leaf",
+            (0..9).map { i -> 0.18f to (0.18f + i * 0.062f) } +
+                (1..10).map { i -> (0.18f + i * 0.064f) to 0.74f },
+        )
+        "zigzag" -> Triple(
+            "zigue-zague", "bird" to "house",
+            (0..4).map { i -> (0.12f + i * 0.0475f) to (0.76f - i * 0.13f) } +
+                (1..5).map { i -> (0.31f + i * 0.038f) to (0.24f + i * 0.104f) } +
+                (1..5).map { i -> (0.50f + i * 0.038f) to (0.76f - i * 0.104f) } +
+                (1..5).map { i -> (0.69f + i * 0.038f) to (0.24f + i * 0.104f) },
+        )
+        "ushape" -> Triple(
+            "curva em U", "bee" to "flower",
+            (0 until count).map { i ->
+                val t = i.toFloat() / (count - 1)
+                val angle = PI * (1.0 - t)
+                val x = 0.50f - cos(angle).toFloat() * 0.34f
+                val y = 0.24f + sin(angle).toFloat() * 0.54f
+                x to y
+            },
+        )
+        "circle" -> Triple(
+            "quase um círculo", "snail" to "flower",
+            (0 until count).map { i ->
+                val t = i.toFloat() / (count - 1)
+                val angle = -PI / 2.0 + t * PI * 1.75
+                val x = 0.50f + cos(angle).toFloat() * 0.29f
+                val y = 0.50f + sin(angle).toFloat() * 0.33f
+                x to y
+            },
+        )
+        "double_wave" -> Triple(
+            "duas ondinhas", "bunny" to "house",
+            (0..23).map { i ->
+                val t = i.toFloat() / 23f
+                val x = 0.12f + t * 0.76f
+                val y = 0.50f - sin(t * 3.0 * PI).toFloat() * 0.26f
+                x to y
+            },
+        )
+        else -> buildTracePoints("line")
+    }
+}
+
+private fun generateArrows(r: Rng): ArrowsData {
+    val size = if (r.below(2) == 0) 3 else 4
+    val targetSteps = if (size == 3) r.range(2, 3) else r.range(3, 4)
+    val dirs = listOf(
+        "right" to (1 to 0),
+        "down" to (0 to 1),
+        "left" to (-1 to 0),
+        "up" to (0 to -1),
+    )
+
+    repeat(40) {
+        val start = r.below(size) to r.below(size)
+        val visited = mutableListOf(start)
+        val path = mutableListOf<String>()
+        var cur = start
+        var ok = true
+        repeat(targetSteps) {
+            val candidates = dirs.mapNotNull { (name, d) ->
+                val next = (cur.first + d.first) to (cur.second + d.second)
+                if (next.first in 0 until size && next.second in 0 until size && next !in visited) {
+                    name to next
+                } else null
+            }
+            if (candidates.isEmpty()) {
+                ok = false
+            } else {
+                val (name, next) = r.pick(candidates)
+                path += name
+                visited += next
+                cur = next
+            }
+        }
+        if (ok && path.size == targetSteps) {
+            val visitedSet = visited.toSet()
+            val free = mutableListOf<Pair<Int, Int>>()
+            for (y in 0 until size) for (x in 0 until size) {
+                val p = x to y
+                if (p !in visitedSet) free += p
+            }
+            val rockCount = (if (size == 3) 1 else r.range(2, 3)).coerceAtMost(free.size)
+            val rocks = r.shuffle(free).take(rockCount).toSet()
+            return ArrowsData(size, start, cur, rocks, path)
+        }
+    }
+    // Fallback determinístico garantidamente solúvel
+    return ArrowsData(3, 0 to 0, 2 to 1, setOf(0 to 2, 1 to 2), listOf("right", "right", "down"))
+}
+
+private fun novos(q: Question, game: String, level: Int, seed: Long): Boolean {
+    val r = Rng(seed)
+    when (game) {
+        "rhyme" -> {
+            val pair = r.pick(RHYME_PAIRS)
+            val flip = r.below(2) == 0
+            val model = if (flip) pair.a else pair.b
+            val answer = if (flip) pair.b else pair.a
+            val choices = if (level == 1) 3 else 4
+            val used = setOf(pair.a, pair.b)
+            val pool = RHYME_PAIRS.flatMap { listOf(it.a, it.b) }.filter { it !in used }
+            val ids = listOf(answer) + r.shuffle(pool).takeN(choices - 1)
+            val mName = ICON_LABELS.getValue(model)
+            q.prompt = "Qual desenho rima com $mName?"
+            q.hint = "Fale em voz alta: $mName e ${ICON_LABELS.getValue(answer)} terminam parecido."
+            q.scene = Scene("object-model", icon = model)
+            q.setOptions(r, answer, ids.map { Option(it, ICON_LABELS.getValue(it), icon(it)) })
+            q.spokenPrompt = "${q.prompt} Temos: ${joinPt(q.options.map { it.label })}."
+        }
+        "sound_start" -> {
+            val letters = INITIAL_SOUND_GROUPS.keys.toList()
+            val targetLetter = r.pick(letters)
+            val groupItems = r.shuffle(INITIAL_SOUND_GROUPS.getValue(targetLetter))
+            val model = groupItems[0]
+            val answer = groupItems[1]
+            val choices = if (level == 1) 3 else 4
+            val distractors = INITIAL_SOUND_GROUPS
+                .filterKeys { it != targetLetter }
+                .values.flatten()
+            val ids = listOf(answer) + r.shuffle(distractors).takeN(choices - 1)
+            val mName = ICON_LABELS.getValue(model)
+            q.prompt = "Qual começa igual a $mName?"
+            q.hint = "Ouça o primeiro som de $mName e procure quem começa igual."
+            q.scene = Scene("object-model", icon = model)
+            q.setOptions(r, answer, ids.map { Option(it, ICON_LABELS.getValue(it), icon(it)) })
+            q.spokenPrompt = "${q.prompt} Temos: ${joinPt(q.options.map { it.label })}."
+        }
+        "emotions" -> {
+            val pool = if (level == 0) EMOTIONS.take(3) else EMOTIONS
+            val choices = if (level == 0) 2 else if (level == 1) 3 else 4
+            if (level == 0) {
+                val target = r.pick(pool)
+                val opts = listOf(target) + r.shuffle(pool.filter { it.id != target.id }).takeN(choices - 1)
+                q.prompt = "Qual rostinho está ${target.adj}?"
+                q.hint = "Observe a boca e os olhinhos de cada rosto."
+                q.scene = Scene("look")
+                q.setOptions(r, target.id, opts.map { Option(it.id, it.adj, Visual("emotion", kind = it.id)) })
+            } else {
+                val st = r.pick(EMOTION_STORIES)
+                val target = EMOTIONS.first { it.id == st.emotion }
+                val opts = listOf(target) + r.shuffle(EMOTIONS.filter { it.id != target.id }).takeN(choices - 1)
+                q.story = st.text
+                q.prompt = "Como o amigo se sentiu?"
+                q.hint = "Pense no que aconteceu e olhe a expressão de cada rostinho."
+                q.scene = Scene("story", text = st.text, icon = st.icon)
+                q.setOptions(r, target.id, opts.map { Option(it.id, it.adj, Visual("emotion", kind = it.id)) })
+            }
+        }
+        "dual_sort" -> {
+            val targetShape = r.pick(SHAPES)
+            val targetColor = r.pick(COLORS)
+            val otherShape = r.pick(SHAPES.filter { it != targetShape })
+            val otherColor = r.pick(COLORS.filter { it.id != targetColor.id })
+            val targetId = "${targetShape}_${targetColor.id}"
+            val items = mutableListOf(
+                Option(targetId, coloredShapeLabel(targetShape, targetColor), icon(targetShape, targetColor.hex)),
+                Option("${targetShape}_${otherColor.id}", coloredShapeLabel(targetShape, otherColor), icon(targetShape, otherColor.hex)),
+                Option("${otherShape}_${targetColor.id}", coloredShapeLabel(otherShape, targetColor), icon(otherShape, targetColor.hex)),
+            )
+            if (level >= 2) {
+                items += Option("${otherShape}_${otherColor.id}", coloredShapeLabel(otherShape, otherColor), icon(otherShape, otherColor.hex))
+            }
+            val label = coloredShapeLabel(targetShape, targetColor)
+            q.prompt = "Encontre o desenho: $label."
+            q.hint = "Observe as duas coisas juntas: a forma e a cor."
+            q.scene = Scene("look")
+            q.setOptions(r, targetId, items)
+        }
+        "drag_fit" -> {
+            val count = if (level == 0) 2 else if (level == 1) 3 else 4
+            val shapes = r.shuffle(SHAPES).takeN(count)
+            val colors = r.shuffle(COLORS).takeN(count)
+            val pieces = shapes.mapIndexed { i, sh -> FitPiece(sh, sh, colors[i].hex) }
+            var slotOrder = r.shuffle(pieces.map { it.id })
+            if (slotOrder == pieces.map { it.id } && slotOrder.size > 1) slotOrder = slotOrder.reversed()
+            q.mode = "drag_fit"
+            q.prompt = "Encaixe cada forma na sua sombra."
+            q.hint = "Arraste a peça colorida até a sombra igual. Você também pode tocar na peça e depois na sombra."
+            q.dragFit = DragFitData(pieces, slotOrder)
+        }
+        "puzzle" -> {
+            val cols = if (level <= 1) 2 else 3
+            val rows = 2
+            val total = cols * rows
+            val iconKind = r.pick(listOf("house", "flower", "bunny", "cat", "bird", "sun", "apple", "fish"))
+            val sorted = (0 until total).toList()
+            var order = r.shuffle(sorted)
+            if (order == sorted) order = sorted.reversed()
+            q.mode = "puzzle"
+            q.prompt = "Monte o quebra-cabeça!"
+            q.hint = "Toque ou arraste cada pedacinho para o lugar certo da figura."
+            q.puzzle = PuzzleData(iconKind, cols, rows, order)
+        }
+        "trace" -> {
+            val shapes = if (level <= 1) listOf("line", "arc", "wave", "lshape") else listOf("zigzag", "ushape", "circle", "double_wave")
+            val (name, icons, pts) = buildTracePoints(r.pick(shapes))
+            q.mode = "trace"
+            q.prompt = "Siga o caminho pontilhado com o dedo."
+            q.hint = "Comece no desenho verde e leve o dedo devagar até o outro lado."
+            q.trace = TraceData(name, icons.first, icons.second, pts)
+        }
+        "arrows" -> {
+            q.mode = "arrows"
+            q.prompt = "Monte o caminho do coelho com as setas."
+            q.hint = "Olhe para onde o coelho precisa ir, desvie das pedras e aperte Ir!"
+            q.arrows = generateArrows(r)
+        }
+        "music" -> {
+            val padCount = if (level == 0) 3 else 4
+            val seqLen = if (level == 0) 2 else if (level == 1) 3 else 4
+            val seq = List(seqLen) { r.below(padCount) }
+            q.mode = "music"
+            q.prompt = "Ouça e repita as notas do jardim."
+            q.hint = "Preste atenção na ordem das cores e dos sons."
+            q.music = MusicData(padCount, seq)
+        }
+        else -> return false
+    }
+    return true
+}
+
+// ---------------------------------------------------------------- jogos base
 
 private fun toddler(q: Question, game: String, level: Int, seed: Long): Boolean {
     val r = Rng(seed)
@@ -220,7 +588,7 @@ private fun toddler(q: Question, game: String, level: Int, seed: Long): Boolean 
             q.prompt = "Qual cor continua o caminho?"
             q.hint = "As cores aparecem uma de cada vez e depois se repetem."
             q.scene = Scene("color-sequence", items = listOf(a.hex, b.hex, a.hex))
-            q.setOptions(r, b.id, listOf(a, b).map { Option(it.id, "Cor ${it.name}", Visual("swatch", color = it.hex)) })
+            q.setOptions(r, b.id, listOf(a, b).map { Option(it.id, "Cor ${it.nameFem}", Visual("swatch", color = it.hex)) })
         }
         else -> return false
     }
@@ -233,7 +601,7 @@ private fun extra(q: Question, game: String, level: Int, seed: Long): Boolean {
     fun numbers(answer: Int, lo: Int, hi: Int) = q.setOptions(r, "$answer", listOf(num(answer)) + r.shuffle(rangeEx(lo, hi, answer)).takeN(tk).map { num(it) })
     when (game) {
         "compare" -> {
-            val counts = r.shuffle(rangeEx(1, listOf(3, 6, 10)[level], -1)).takeN(3)
+            val counts = r.shuffle(rangeEx(1, listOf(3, 5, 10)[level], -1)).takeN(3)
             val want = r.pick(listOf("more", "less"))
             val target = if (want == "more") counts.max() else counts.min()
             q.prompt = if (want == "more") "Qual grupo tem mais maçãs?" else "Qual grupo tem menos maçãs?"
@@ -316,49 +684,19 @@ private fun extra(q: Question, game: String, level: Int, seed: Long): Boolean {
             q.scene = Scene("word-picture", word = w.word, icon = w.icon)
             numbers(w.syl.size, 1, 5)
         }
-        "word" -> {
-            val ti = r.below(WORDS.size); val w = WORDS[ti]
-            q.prompt = "Qual palavra combina com o desenho?"
-            q.hint = "O desenho é ${w.word.lowercase()}. Procure essa palavra."
-            q.scene = Scene("word-picture", icon = w.icon)
-            val idx = listOf(ti) + r.shuffle(WORDS.indices.filter { it != ti }).takeN(3)
-            q.setOptions(r, w.word, idx.map { Option(WORDS[it].word, WORDS[it].word, Visual("text", text = WORDS[it].word)) })
-        }
         "subtract" -> {
-            val a = r.range(2, if (level == 2) 12 else 5); val b = r.range(1, a)
+            val a = r.range(2, if (level == 2) 10 else 5); val b = r.range(1, a)
             q.prompt = "Havia $a maçãs. Tiramos $b. Quantas ficaram?"
             q.hint = "As maçãs riscadas saíram do grupo. Conte as que ficaram."
             q.scene = Scene("subtract", a = a, b = b)
-            numbers(a - b, 0, if (level == 2) 15 else 7)
-        }
-        "missing" -> {
-            val hi = if (level == 2) 9 else 3
-            val a = r.range(1, hi); val b = r.range(1, hi)
-            q.prompt = "Qual número está escondido na adição?"
-            q.hint = "Quanto falta para ir de $a até ${a + b}?"
-            q.scene = Scene("equation", a = a, count = a + b)
-            numbers(b, 0, if (level == 2) 12 else 6)
+            numbers(a - b, 0, if (level == 2) 10 else 6)
         }
         "tenframe" -> {
             val n = r.range(1, 10)
             q.prompt = "Quantos lugares estão ocupados na casinha?"
             q.hint = "A primeira linha tem cinco lugares. Conte os círculos preenchidos."
             q.scene = Scene("tenframe", count = n)
-            numbers(n, 0, 12)
-        }
-        "tens" -> {
-            val tens = r.range(1, if (level == 2) 4 else 2); val units = r.range(0, 9)
-            q.prompt = "Qual número estas dezenas e unidades formam?"
-            q.hint = "Cada barra tem dez quadradinhos. Há $tens dezenas e $units unidades."
-            q.scene = Scene("tens", a = tens, b = units)
-            numbers(tens * 10 + units, 10, 59)
-        }
-        "clock" -> {
-            val hour = r.range(1, 12)
-            q.prompt = "Que horas o relógio está marcando?"
-            q.hint = "O ponteiro grande está no doze. O ponteiro pequeno mostra a hora."
-            q.scene = Scene("clock", count = hour)
-            numbers(hour, 1, 12)
+            numbers(n, 0, 10)
         }
         "story" -> {
             val s = STORIES[r.below(STORIES.size)]
@@ -380,11 +718,11 @@ private fun base(game: String, group: String, seed: Long): Question {
     when (game) {
         "colors" -> {
             val ti = r.below(4); val t = COLORS[ti]
-            q.prompt = "Encontre a flor de cor ${t.name}."
+            q.prompt = "Encontre a flor de cor ${t.nameFem}."
             q.hint = "Observe a cor das pétalas."
             q.scene = Scene("color", color = t.hex)
             val idx = listOf(ti) + r.shuffle((0 until 4).filter { it != ti }).takeN(if (level > 0) 3 else 2)
-            q.setOptions(r, t.id, idx.map { Option(COLORS[it].id, COLORS[it].name, icon("flower", COLORS[it].hex)) })
+            q.setOptions(r, t.id, idx.map { Option(COLORS[it].id, COLORS[it].nameFem, icon("flower", COLORS[it].hex)) })
         }
         "shapes" -> {
             val t = r.pick(SHAPES.take(if (level > 0) 4 else 3))
@@ -399,9 +737,10 @@ private fun base(game: String, group: String, seed: Long): Question {
             q.prompt = "Quantas maçãs você consegue contar?"
             q.hint = "Toque em cada maçã e conte devagar."
             q.scene = Scene("items", count = n)
-            q.setOptions(r, "$n", listOf(num(n)) + r.shuffle(rangeEx(1, g.max + 2, n)).takeN(if (level > 0) 3 else 2).map { num(it) })
+            q.setOptions(r, "$n", listOf(num(n)) + r.shuffle(rangeEx(1, g.max, n)).takeN(if (level > 0) 3 else 2).map { num(it) })
         }
         "memory" -> {
+            q.mode = "memory"
             q.memory = true
             q.prompt = "Encontre os pares que são iguais."
             q.hint = "Vire duas cartas. Lembre onde cada desenho está."
@@ -427,25 +766,26 @@ private fun base(game: String, group: String, seed: Long): Question {
             q.answer = index
         }
         "sum" -> {
-            val hi = if (level == 2) 9 else 3
+            val hi = if (level == 2) 5 else 3
             val a = r.range(1, hi); val b = r.range(1, hi); val n = a + b
             q.prompt = "Juntando os dois grupos, quantas maçãs temos?"
             q.hint = "Conte as maçãs de um grupo e continue no outro."
             q.scene = Scene("sum", a = a, b = b)
-            q.setOptions(r, "$n", listOf(num(n)) + r.shuffle(rangeEx(1, max(n + 3, 10), n)).takeN(3).map { num(it) })
+            q.setOptions(r, "$n", listOf(num(n)) + r.shuffle(rangeEx(1, 10, n)).takeN(3).map { num(it) })
         }
         "order" -> {
-            val step = if (level == 2) r.pick(listOf(1, 2, 5)) else 1
-            val start = r.range(1, if (level == 2) 10 else 4)
+            val start = r.range(1, if (level == 2) 6 else 4)
             val index = r.range(1, 3)
-            val seq = (0 until 4).map { start + it * step }
+            val seq = (0 until 4).map { start + it }
             val n = seq[index]
             q.prompt = "Qual número falta na escada?"
-            q.hint = if (step == 1) "Conte os números em ordem." else "Conte de $step em $step."
+            q.hint = "Conte os números em ordem."
             q.scene = Scene("numbers", numbers = seq.mapIndexed { i, v -> if (i == index) null else v })
-            q.setOptions(r, "$n", listOf(num(n)) + r.shuffle(rangeEx(1, seq[3] + 3, n)).takeN(3).map { num(it) })
+            q.setOptions(r, "$n", listOf(num(n)) + r.shuffle(rangeEx(1, 10, n)).takeN(3).map { num(it) })
         }
-        else -> if (!toddler(q, game, level, seed) && !extra(q, game, level, seed)) q.prompt = "Atividade desconhecida"
+        else -> if (!novos(q, game, level, seed) && !toddler(q, game, level, seed) && !extra(q, game, level, seed)) {
+            q.prompt = "Atividade desconhecida"
+        }
     }
     return q
 }
@@ -467,13 +807,15 @@ private fun vary(q: Question, seed: Long): Question {
         q.scene?.color = q.options[q.answer].visual.color
     }
     val shared = r.pick(palette)
-    for (o in q.options) {
-        val v = o.visual
-        if (v.type == "icon" && v.kind in SHAPES) v.color = if (q.game == "odd") shared else r.pick(palette)
-        else if (v.type == "sized") {
-            val b = v.number
-            v.number = if (b < 0.5) 0.4 + r.next() * 0.08 else if (b < 0.8) 0.63 + r.next() * 0.08 else 0.91 + r.next() * 0.08
-            v.color = shared
+    if (q.game != "dual_sort") {
+        for (o in q.options) {
+            val v = o.visual
+            if (v.type == "icon" && v.kind in SHAPES) v.color = if (q.game == "odd") shared else r.pick(palette)
+            else if (v.type == "sized") {
+                val b = v.number
+                v.number = if (b < 0.5) 0.4 + r.next() * 0.08 else if (b < 0.8) 0.63 + r.next() * 0.08 else 0.91 + r.next() * 0.08
+                v.color = shared
+            }
         }
     }
     if (q.game != "shadow" && q.scene?.type == "shape") q.scene!!.color = r.pick(palette)

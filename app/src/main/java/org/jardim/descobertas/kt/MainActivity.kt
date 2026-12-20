@@ -73,18 +73,24 @@ private val Green = hex("#347b65"); private val GreenShadow = hex("#26614f"); pr
 private val Quiet = hex("#eeeee4"); private val QuietBorder = hex("#dedfd2"); private val EyebrowC = hex("#7f8c73")
 private val Em = hex("#56856b"); private val Success = hex("#387657"); private val Gold = hex("#e9bd68")
 private fun cardBg(c: String) = hex(mapOf("blue" to "#deedf2", "yellow" to "#faedc8", "green" to "#e0eddc", "purple" to "#e8e2f1", "peach" to "#f6e7d5")[c] ?: "#f7e1db")
-private fun serif(size: Int, c: Color = Ink) = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = size.sp, color = c)
-private fun sans(size: Int, c: Color = Ink) = TextStyle(fontSize = size.sp, color = c)
+internal fun serif(size: Int, c: Color = Ink) = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = size.sp, color = c)
+internal fun sans(size: Int, c: Color = Ink) = TextStyle(fontSize = size.sp, color = c)
 private val eyebrowStyle = TextStyle(fontSize = 12.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold, color = EyebrowC)
 
-@Composable private fun T(text: String, style: TextStyle, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) =
+@Composable internal fun T(text: String, style: TextStyle, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) =
     BasicText(text, modifier, style, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 
 // ---------------------------------------------------------------- estado
 
 class Stat(var solved: Int = 0, var tries: Int = 0, var sets: Int = 0, var rounds: Int = 0)
 
-class JardimState(private val dir: File, private val speakFn: (String) -> Unit, private val stopFn: () -> Unit) {
+class JardimState(
+    private val dir: File,
+    private val speakFn: (String) -> Unit,
+    private val stopFn: () -> Unit,
+    private val tonePlayer: TonePlayer,
+    private val allOfflineIdeas: List<OfflineIdea>,
+) {
     var version by mutableIntStateOf(0); private set
     fun changed() { version++ }
 
@@ -100,6 +106,7 @@ class JardimState(private val dir: File, private val speakFn: (String) -> Unit, 
     var game = ""; var round = 0; var length = 0; var q: Question? = null; var correct = false; var feedback = "idle"
     var busy = false; var revealed = listOf<Int>(); var matched = listOf<Int>(); val counted = HashSet<Int>()
     var wiggle = -1; var wiggleSerial = 0; private var flipToken = 0
+    var offlineIndex = 0; private set
 
     private val io = Executors.newSingleThreadExecutor()
     private val file = File(dir, "jardim-v1.json")
@@ -110,6 +117,13 @@ class JardimState(private val dir: File, private val speakFn: (String) -> Unit, 
     val total get() = stats.values.sumOf { it.solved }
     val level get() = groupIndex(group)
     fun catalogAll() = catalog(level, seedFor(date, group, "catalog", 0, entry))
+    fun offlineForCurrentGroup() = OfflineCatalog.ideasForGroup(allOfflineIdeas, group)
+    fun currentOfflineIdea(): OfflineIdea? {
+        val list = offlineForCurrentGroup()
+        return if (list.isEmpty()) null else list[offlineIndex % list.size]
+    }
+    fun nextOfflineIdea() { offlineIndex++; changed() }
+    fun playNote(i: Int) { if (voice) tonePlayer.playNote(i) }
 
     fun load() {
         runCatching {
@@ -123,6 +137,7 @@ class JardimState(private val dir: File, private val speakFn: (String) -> Unit, 
                 }
             }
         }
+        tonePlayer.enabled = voice
         changed()
     }
 
@@ -142,8 +157,13 @@ class JardimState(private val dir: File, private val speakFn: (String) -> Unit, 
     fun speak(t: String) { if (voice) speakFn(t) }
     fun stopVoice() = stopFn()
 
+    private fun promptSpeech(it: Question): String {
+        val main = it.spokenPrompt.ifEmpty { it.prompt }
+        return (if (it.story.isEmpty()) "" else it.story + " ") + main
+    }
+
     fun home() { ensureDay(); stopVoice(); screen = "home"; modal = ""; changed() }
-    fun setGroup(g: String) { group = g; category = "all"; save(); changed() }
+    fun setGroup(g: String) { group = g; category = "all"; offlineIndex = 0; save(); changed() }
     fun setCategory(c: String) { category = c; changed() }
     fun setModal(m: String) { if (m == "gate") stopVoice(); modal = m; changed() }
 
@@ -160,9 +180,15 @@ class JardimState(private val dir: File, private val speakFn: (String) -> Unit, 
         q = generate(game, group, seedFor(date, group, game, s.rounds.toLong(), entry))
         correct = false; feedback = "idle"; revealed = emptyList(); matched = emptyList(); counted.clear(); wiggle = -1; busy = false; flipToken++
         changed()
-        q!!.let { speak((if (it.story.isEmpty()) "" else it.story + " ") + it.prompt) }
+        q!!.let { speak(promptSpeech(it)) }
     }
+    fun recordTryPublic() = recordTry()
     private fun recordTry() { stats.getOrPut(key(game)) { Stat() }.tries++; save() }
+    fun completeInteractive() {
+        if (correct) return
+        markCorrect()
+        if (voice) tonePlayer.playSuccess()
+    }
     private fun markCorrect() {
         if (correct) return
         correct = true; feedback = "success"; ensureDay()
@@ -173,8 +199,13 @@ class JardimState(private val dir: File, private val speakFn: (String) -> Unit, 
     suspend fun answer(i: Int) {
         if (correct) return
         recordTry()
-        if (i == q!!.answer) return markCorrect()
+        if (i == q!!.answer) {
+            markCorrect()
+            if (voice) tonePlayer.playSuccess()
+            return
+        }
         wiggle = i; val serial = ++wiggleSerial; feedback = "retry"; changed()
+        if (voice) tonePlayer.playRetry()
         speak("Vamos tentar de novo? ${q!!.hint}")
         delay(500)
         if (serial == wiggleSerial) { wiggle = -1; changed() }
@@ -187,7 +218,11 @@ class JardimState(private val dir: File, private val speakFn: (String) -> Unit, 
         val (a, d) = revealed
         if (q!!.cards[a].pair == q!!.cards[d].pair) {
             matched = matched + a + d; revealed = emptyList()
-            if (matched.size == q!!.cards.size) return markCorrect()
+            if (matched.size == q!!.cards.size) {
+                markCorrect()
+                if (voice) tonePlayer.playSuccess()
+                return
+            }
             changed(); speak("Um par!")
         } else {
             busy = true; changed()
@@ -201,14 +236,21 @@ class JardimState(private val dir: File, private val speakFn: (String) -> Unit, 
         round++
         if (round == length) {
             ensureDay(); stopVoice(); stats.getOrPut(key(game)) { Stat() }.sets++; save()
+            offlineIndex++
             screen = "finish"; changed()
-            speak((if (length == 1) "Uma nova descoberta!" else "$length novas descobertas!") + " Que tal fazer uma pausa?")
+            speak((if (length == 1) "Uma nova descoberta!" else "$length novas descobertas!") + " Que tal fazer uma pausa e brincar fora da tela?")
         } else nextQuestion()
     }
     fun hint() { if (!correct) feedback = "hint"; changed(); q!!.let { speak((if (it.story.isEmpty()) "" else it.story + " ") + it.hint) } }
-    fun listen() = q!!.let { speak((if (it.story.isEmpty()) "" else it.story + " ") + it.prompt) }
+    fun listen() = q!!.let { speak(promptSpeech(it)) }
     fun countItem(i: Int) { if (!counted.remove(i)) counted.add(i); changed() }
-    fun toggleVoice() { voice = !voice; save(); if (!voice) stopVoice() else if (screen == "game") speak(q!!.prompt); changed() }
+    fun toggleVoice() {
+        voice = !voice
+        tonePlayer.enabled = voice
+        save()
+        if (!voice) stopVoice() else if (screen == "game") q?.let { speak(promptSpeech(it)) }
+        changed()
+    }
     fun reset() { stats.clear(); daily.clear(); save(); changed() }
     fun resume() { entry = entrySeed(); ensureDay(); changed() }
 }
@@ -218,21 +260,38 @@ class JardimState(private val dir: File, private val speakFn: (String) -> Unit, 
 class MainActivity : ComponentActivity() {
     private var tts: TextToSpeech? = null
     private var ready = false
+    private lateinit var tonePlayer: TonePlayer
     private lateinit var state: JardimState
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        tonePlayer = TonePlayer()
+        val offlineIdeas = OfflineCatalog.loadFromAssets(this)
         tts = TextToSpeech(this) { status ->
-            if (status == TextToSpeech.SUCCESS) { tts?.language = Locale("pt", "BR"); tts?.setSpeechRate(0.88f); ready = true }
+            if (status == TextToSpeech.SUCCESS) {
+                tts?.language = Locale.forLanguageTag("pt-BR")
+                tts?.setSpeechRate(0.88f)
+                ready = true
+            }
         }
-        state = JardimState(filesDir, { if (ready) tts?.speak(it, TextToSpeech.QUEUE_FLUSH, null, "jardim") }, { tts?.stop() })
+        state = JardimState(
+            dir = filesDir,
+            speakFn = { if (ready) tts?.speak(it, TextToSpeech.QUEUE_FLUSH, null, "jardim") },
+            stopFn = { tts?.stop() },
+            tonePlayer = tonePlayer,
+            allOfflineIdeas = offlineIdeas,
+        )
         state.load()
         setContent { Root(state) { finish() } }
     }
     override fun onResume() { super.onResume(); state.resume() }
     override fun onPause() { super.onPause(); state.stopVoice() }
-    override fun onDestroy() { tts?.shutdown(); super.onDestroy() }
+    override fun onDestroy() {
+        tonePlayer.release()
+        tts?.shutdown()
+        super.onDestroy()
+    }
 }
 
 // ---------------------------------------------------------------- desenhos
@@ -255,7 +314,7 @@ object ArtCache {
 }
 
 @Composable
-private fun Art(svg: String, w: Dp, h: Dp, modifier: Modifier = Modifier) {
+internal fun Art(svg: String, w: Dp, h: Dp, modifier: Modifier = Modifier) {
     val d = LocalDensity.current
     val pw = with(d) { w.roundToPx() }; val ph = with(d) { h.roundToPx() }
     val k = "$pw x $ph|$svg"
@@ -379,6 +438,16 @@ private fun HomeScreen(s: JardimState) {
                     }
                 }
                 T("${GROUPS[s.level].name} • ${all.size} atividades gratuitas", sans(15, Muted), Modifier.padding(top = 6.dp))
+                if (s.group == "little") {
+                    Row(
+                        Modifier.padding(top = 8.dp).background(hex("#f7efe0"), RoundedCornerShape(14.dp))
+                            .border(1.dp, hex("#e3d2b0"), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        T("Sessões curtas com um adulto ao lado • sem leitura", sans(13, hex("#7d6235")))
+                    }
+                }
                 Row(
                     Modifier.padding(top = 14.dp).fillMaxWidth().background(hex("#eaf0e2"), RoundedCornerShape(22.dp))
                         .border(1.dp, hex("#d4dfc7"), RoundedCornerShape(22.dp)).padding(horizontal = 22.dp, vertical = 20.dp),
@@ -464,8 +533,10 @@ private fun GameScreen(s: JardimState) {
     val q = s.q ?: return
     val p = q.presentation
     val scope = rememberCoroutineScope()
+    val scroll = rememberScrollState()
+    var scrollEnabled by remember(q) { mutableStateOf(true) }
     val surface by animateColorAsState(hex(p.surface), tween(250), label = "surface")
-    Column(Modifier.verticalScroll(rememberScrollState())) {
+    Column(Modifier.verticalScroll(scroll, enabled = scrollEnabled)) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             Btn("← Jardim") { s.home() }
             Spacer(Modifier.width(16.dp))
@@ -496,24 +567,92 @@ private fun GameScreen(s: JardimState) {
                     T("🔊", sans(22, Green))
                 }
             }
-            T(if (q.memory) "Toque nas cartas para descobrir os desenhos." else "Toque na resposta que você escolheu.", sans(15, Muted))
-            if (!q.memory) {
-                q.scene?.let { SceneView(s, it) }
-                FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    q.options.forEachIndexed { i, o -> Choice(s, q, i, o.visual) { scope.launch { s.answer(i) } } }
-                }
-            } else {
-                FlowRow(Modifier.width(((if (q.cards.size <= 4) 2 else 4) * 156).dp), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    q.cards.forEachIndexed { i, c ->
-                        val isMatched = i in s.matched; val open = isMatched || i in s.revealed
-                        val sh = RoundedCornerShape(20.dp)
-                        Box(Modifier.size(140.dp, 145.dp).clickable(enabled = !isMatched) { scope.launch { s.flip(i) } }) {
-                            Box(Modifier.fillMaxWidth().height(140.dp).offset(y = 5.dp).background(if (isMatched) hex("#95b681") else hex("#c3d2b4"), sh))
-                            Box(
-                                Modifier.size(140.dp).background(if (isMatched) hex("#eff5e9") else if (open) hex("#fffdf7") else hex("#e2ead6"), sh)
-                                    .border(2.dp, if (isMatched) hex("#95b681") else if (open) hex("#d8cba5") else hex("#c5d6b7"), sh).padding(22.dp),
-                            ) { Art(Art.icon(if (open) c.kind else "leaf"), 96.dp, 96.dp) }
+            val subtitle = when (q.mode) {
+                "memory" -> "Toque nas cartas para descobrir os desenhos."
+                "drag_fit" -> "Arraste cada forma até a sombra igual (ou toque na peça e depois na sombra)."
+                "puzzle" -> "Arraste ou toque para encaixar cada pedacinho na figura."
+                "trace" -> "Deslize o dedo pelo caminho pontilhado até o fim."
+                "arrows" -> "Escolha as setas para levar o coelho até a maçã."
+                "music" -> "Ouça as notas e toque nos botões na mesma ordem."
+                else -> "Toque na resposta que você escolheu."
+            }
+            T(subtitle, sans(15, Muted))
+            when (q.mode) {
+                "memory" -> {
+                    FlowRow(Modifier.width(((if (q.cards.size <= 4) 2 else 4) * 156).dp), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        q.cards.forEachIndexed { i, c ->
+                            val isMatched = i in s.matched; val open = isMatched || i in s.revealed
+                            val sh = RoundedCornerShape(20.dp)
+                            Box(Modifier.size(140.dp, 145.dp).clickable(enabled = !isMatched) { scope.launch { s.flip(i) } }) {
+                                Box(Modifier.fillMaxWidth().height(140.dp).offset(y = 5.dp).background(if (isMatched) hex("#95b681") else hex("#c3d2b4"), sh))
+                                Box(
+                                    Modifier.size(140.dp).background(if (isMatched) hex("#eff5e9") else if (open) hex("#fffdf7") else hex("#e2ead6"), sh)
+                                        .border(2.dp, if (isMatched) hex("#95b681") else if (open) hex("#d8cba5") else hex("#c5d6b7"), sh).padding(22.dp),
+                                ) { Art(Art.icon(if (open) c.kind else "leaf"), 96.dp, 96.dp) }
+                            }
                         }
+                    }
+                }
+                "drag_fit" -> q.dragFit?.let {
+                    DragFitBoard(
+                        data = it,
+                        keySeed = q,
+                        correct = s.correct,
+                        onTry = { s.recordTryPublic() },
+                        onComplete = { s.completeInteractive() },
+                        onGestureActiveChanged = { active -> scrollEnabled = !active },
+                        playTone = { idx -> s.playNote(idx) },
+                        speak = { msg -> s.speak(msg) },
+                    )
+                }
+                "puzzle" -> q.puzzle?.let {
+                    PuzzleBoard(
+                        data = it,
+                        keySeed = q,
+                        correct = s.correct,
+                        onTry = { s.recordTryPublic() },
+                        onComplete = { s.completeInteractive() },
+                        onGestureActiveChanged = { active -> scrollEnabled = !active },
+                        playTone = { idx -> s.playNote(idx) },
+                        speak = { msg -> s.speak(msg) },
+                    )
+                }
+                "trace" -> q.trace?.let {
+                    TraceBoard(
+                        data = it,
+                        keySeed = q,
+                        correct = s.correct,
+                        onComplete = { s.completeInteractive() },
+                        onGestureActiveChanged = { active -> scrollEnabled = !active },
+                        playTone = { idx -> s.playNote(idx) },
+                    )
+                }
+                "arrows" -> q.arrows?.let {
+                    ArrowsBoard(
+                        data = it,
+                        keySeed = q,
+                        correct = s.correct,
+                        onTry = { s.recordTryPublic() },
+                        onComplete = { s.completeInteractive() },
+                        playTone = { idx -> s.playNote(idx) },
+                        speak = { msg -> s.speak(msg) },
+                    )
+                }
+                "music" -> q.music?.let {
+                    MusicBoard(
+                        data = it,
+                        keySeed = q,
+                        correct = s.correct,
+                        onTry = { s.recordTryPublic() },
+                        onComplete = { s.completeInteractive() },
+                        playTone = { idx -> s.playNote(idx) },
+                        speak = { msg -> s.speak(msg) },
+                    )
+                }
+                else -> {
+                    q.scene?.let { SceneView(s, it) }
+                    FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        q.options.forEachIndexed { i, o -> Choice(s, q, i, o.visual) { scope.launch { s.answer(i) } } }
                     }
                 }
             }
@@ -566,6 +705,7 @@ private fun VisualView(v: Visual, q: Question) {
             }
         }
         "sized" -> { val sz = (114 * v.number).dp; Art(visualSvg(v), sz, sz) }
+        "emotion" -> Art(Art.emotion(v.kind), 114.dp, 114.dp)
         else -> Art(visualSvg(v), 114.dp, 114.dp)
     }
 }
@@ -678,10 +818,34 @@ private fun FinishScreen(s: JardimState) {
         T("Você observou, tentou e aprendeu.", sans(17, Muted))
         T("Que tal alongar o corpo e olhar o mundo lá fora?", sans(17, Muted))
         T("★ ".repeat(s.length), sans(22, Gold))
-        Spacer(Modifier.height(14.dp))
+        s.currentOfflineIdea()?.let { idea ->
+            Column(
+                Modifier.padding(top = 14.dp).widthIn(max = 580.dp).fillMaxWidth()
+                    .background(hex("#eaf0e2"), RoundedCornerShape(22.dp))
+                    .border(1.dp, hex("#d4dfc7"), RoundedCornerShape(22.dp))
+                    .padding(horizontal = 22.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    T("BRINCAR FORA DA TELA • ${GROUPS[s.level].label.uppercase()}", eyebrowStyle)
+                    Spacer(Modifier.weight(1f))
+                    Box(Modifier.background(Color.White, RoundedCornerShape(10.dp)).border(1.dp, hex("#d4dfc7"), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                        T(OfflineCatalog.eixoLabel(idea.eixo), sans(12, Success))
+                    }
+                }
+                T(idea.titulo, serif(20))
+                if (idea.foco.isNotEmpty()) T(idea.foco, sans(14, Muted))
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    T("${OfflineCatalog.modoLabel(idea.modo)} • ${idea.fonte}", sans(13, EyebrowC), Modifier.weight(1f))
+                    Btn("Outra ideia ↻") { s.nextOfflineIdea() }
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
         Btn("Voltar para o jardim", "primary") { s.home() }
         Spacer(Modifier.height(10.dp))
         T("Cada tentativa faz parte de aprender.", sans(14, Muted))
+        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -738,8 +902,22 @@ private fun ModalLayer(s: JardimState) {
                         Btn(if (s.voice) "Ligada — toque para desligar" else "Desligada — toque para ligar") { s.toggleVoice() }
                         T("Usa a voz do Android. O primeiro uso pode exigir uma voz pt-BR já instalada. As atividades funcionam sem áudio.", sans(13, Muted))
                         T("Descobertas por atividade · ${GROUPS[s.level].label}", serif(18))
-                        GAMES.forEach { g ->
+                        GAMES.filter { it.min <= s.level }.forEach { g ->
                             Row(Modifier.fillMaxWidth()) { T(g.name, sans(14)); Spacer(Modifier.weight(1f)); T("${s.dailySolved(g.id)}/5 hoje · ${s.stat(g.id).solved} no total", sans(14, Muted)) }
+                        }
+                        val offline = s.offlineForCurrentGroup()
+                        if (offline.isNotEmpty()) {
+                            Spacer(Modifier.height(6.dp))
+                            T("Brincar fora da tela (${GROUPS[s.level].label})", serif(18))
+                            offline.forEach { idea ->
+                                Column(
+                                    Modifier.fillMaxWidth().background(hex("#eaf0e2"), RoundedCornerShape(14.dp))
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                ) {
+                                    T(idea.titulo, serif(14))
+                                    T("${OfflineCatalog.eixoLabel(idea.eixo)} • ${OfflineCatalog.modoLabel(idea.modo)} • ${idea.fonte}", sans(12, Muted))
+                                }
+                            }
                         }
                         T("Os dados ficam somente neste dispositivo. Sem conta, anúncios, compras ou acesso à internet. A pergunta de entrada é uma barreira simples para crianças pequenas.", sans(13, Muted))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
