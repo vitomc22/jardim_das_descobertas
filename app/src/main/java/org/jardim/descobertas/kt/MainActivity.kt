@@ -3,14 +3,19 @@ package org.jardim.descobertas.kt
 
 import android.graphics.Bitmap
 import android.os.Bundle
-import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -55,7 +60,6 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.time.LocalDate
-import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import kotlin.math.ceil
@@ -86,12 +90,13 @@ class Stat(var solved: Int = 0, var tries: Int = 0, var sets: Int = 0, var round
 
 class JardimState(
     private val dir: File,
-    private val speakFn: (String) -> Unit,
+    private val speakClipsFn: (List<String>, () -> Unit) -> Unit,
     private val stopFn: () -> Unit,
     private val tonePlayer: TonePlayer,
     private val allOfflineIdeas: List<OfflineIdea>,
 ) {
     var version by mutableIntStateOf(0); private set
+    var speechDoneSerial by mutableIntStateOf(0); private set
     fun changed() { version++ }
 
     var screen = "home"
@@ -124,6 +129,7 @@ class JardimState(
     }
     fun nextOfflineIdea() { offlineIndex++; changed() }
     fun playNote(i: Int) { if (voice) tonePlayer.playNote(i) }
+    fun playRetry() { if (voice) tonePlayer.playRetry() }
 
     fun load() {
         runCatching {
@@ -154,13 +160,15 @@ class JardimState(
         if (t == date) return false
         date = t; daily.clear(); save(); return true
     }
-    fun speak(t: String) { if (voice) speakFn(t) }
-    fun stopVoice() = stopFn()
-
-    private fun promptSpeech(it: Question): String {
-        val main = it.spokenPrompt.ifEmpty { it.prompt }
-        return (if (it.story.isEmpty()) "" else it.story + " ") + main
+    fun speak(t: String) = speakClips(listOf(t))
+    fun speakClips(segments: List<String>) {
+        if (voice) {
+            speakClipsFn(segments) { speechDoneSerial++ }
+        } else {
+            speechDoneSerial++
+        }
     }
+    fun stopVoice() = stopFn()
 
     fun home() { ensureDay(); stopVoice(); screen = "home"; modal = ""; changed() }
     fun setGroup(g: String) { group = g; category = "all"; offlineIndex = 0; save(); changed() }
@@ -180,7 +188,7 @@ class JardimState(
         q = generate(game, group, seedFor(date, group, game, s.rounds.toLong(), entry))
         correct = false; feedback = "idle"; revealed = emptyList(); matched = emptyList(); counted.clear(); wiggle = -1; busy = false; flipToken++
         changed()
-        q!!.let { speak(promptSpeech(it)) }
+        q!!.let { speakClips(it.promptSegments()) }
     }
     fun recordTryPublic() = recordTry()
     private fun recordTry() { stats.getOrPut(key(game)) { Stat() }.tries++; save() }
@@ -206,7 +214,7 @@ class JardimState(
         }
         wiggle = i; val serial = ++wiggleSerial; feedback = "retry"; changed()
         if (voice) tonePlayer.playRetry()
-        speak("Vamos tentar de novo? ${q!!.hint}")
+        speakClips(listOf("Vamos tentar de novo?") + q!!.hintSegments(includeStory = false))
         delay(500)
         if (serial == wiggleSerial) { wiggle = -1; changed() }
     }
@@ -226,6 +234,7 @@ class JardimState(
             changed(); speak("Um par!")
         } else {
             busy = true; changed()
+            if (voice) tonePlayer.playRetry()
             val token = ++flipToken
             delay(1200)
             if (token == flipToken) { revealed = emptyList(); busy = false; changed() }
@@ -238,17 +247,22 @@ class JardimState(
             ensureDay(); stopVoice(); stats.getOrPut(key(game)) { Stat() }.sets++; save()
             offlineIndex++
             screen = "finish"; changed()
-            speak((if (length == 1) "Uma nova descoberta!" else "$length novas descobertas!") + " Que tal fazer uma pausa e brincar fora da tela?")
+            speakClips(
+                listOf(
+                    if (length == 1) "Uma nova descoberta!" else "$length novas descobertas!",
+                    "Que tal fazer uma pausa e brincar fora da tela?",
+                )
+            )
         } else nextQuestion()
     }
-    fun hint() { if (!correct) feedback = "hint"; changed(); q!!.let { speak((if (it.story.isEmpty()) "" else it.story + " ") + it.hint) } }
-    fun listen() = q!!.let { speak(promptSpeech(it)) }
+    fun hint() { if (!correct) feedback = "hint"; changed(); q!!.let { speakClips(it.hintSegments(includeStory = true)) } }
+    fun listen() = q!!.let { speakClips(it.promptSegments()) }
     fun countItem(i: Int) { if (!counted.remove(i)) counted.add(i); changed() }
     fun toggleVoice() {
         voice = !voice
         tonePlayer.enabled = voice
         save()
-        if (!voice) stopVoice() else if (screen == "game") q?.let { speak(promptSpeech(it)) }
+        if (!voice) stopVoice() else if (screen == "game") q?.let { speakClips(it.promptSegments()) }
         changed()
     }
     fun reset() { stats.clear(); daily.clear(); save(); changed() }
@@ -258,27 +272,20 @@ class JardimState(
 // ---------------------------------------------------------------- Activity
 
 class MainActivity : ComponentActivity() {
-    private var tts: TextToSpeech? = null
-    private var ready = false
+    private lateinit var voicePlayer: VoicePlayer
     private lateinit var tonePlayer: TonePlayer
     private lateinit var state: JardimState
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        voicePlayer = VoicePlayer(this)
         tonePlayer = TonePlayer()
         val offlineIdeas = OfflineCatalog.loadFromAssets(this)
-        tts = TextToSpeech(this) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                tts?.language = Locale.forLanguageTag("pt-BR")
-                tts?.setSpeechRate(0.88f)
-                ready = true
-            }
-        }
         state = JardimState(
             dir = filesDir,
-            speakFn = { if (ready) tts?.speak(it, TextToSpeech.QUEUE_FLUSH, null, "jardim") },
-            stopFn = { tts?.stop() },
+            speakClipsFn = { segs, onDone -> voicePlayer.speak(segs, onDone) },
+            stopFn = { voicePlayer.stop() },
             tonePlayer = tonePlayer,
             allOfflineIdeas = offlineIdeas,
         )
@@ -289,7 +296,7 @@ class MainActivity : ComponentActivity() {
     override fun onPause() { super.onPause(); state.stopVoice() }
     override fun onDestroy() {
         tonePlayer.release()
-        tts?.shutdown()
+        voicePlayer.release()
         super.onDestroy()
     }
 }
@@ -318,16 +325,28 @@ internal fun Art(svg: String, w: Dp, h: Dp, modifier: Modifier = Modifier) {
     val d = LocalDensity.current
     val pw = with(d) { w.roundToPx() }; val ph = with(d) { h.roundToPx() }
     val k = "$pw x $ph|$svg"
-    val img by produceState(ArtCache.peek(k), k) { if (value == null) value = ArtCache.get(svg, pw, ph) }
+    var img by remember(k) { mutableStateOf(ArtCache.peek(k)) }
+    LaunchedEffect(k) {
+        if (img == null) img = ArtCache.get(svg, pw, ph)
+    }
     Box(modifier.size(w, h)) { img?.let { Image(it, null, Modifier.fillMaxSize()) } }
 }
 
 // ---------------------------------------------------------------- componentes
 
 @Composable
-private fun Btn(text: String, kind: String = "quiet", selected: Boolean = false, onClick: () -> Unit) {
+private fun Btn(text: String, kind: String = "quiet", selected: Boolean = false, pulse: Boolean = false, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
+    val pressSc = rememberPressScale(pressed, if (kind == "primary") 0.94f else 0.92f)
+    val idlePulse = if (pulse) {
+        rememberInfiniteTransition(label = "btnPulse").animateFloat(
+            initialValue = 1f,
+            targetValue = 1.045f,
+            animationSpec = infiniteRepeatable(tween(650), RepeatMode.Reverse),
+            label = "btnPulseVal",
+        ).value
+    } else 1f
     val primary = kind == "primary"
     val fill = when (kind) {
         "primary" -> Green; "danger" -> hex("#f2e2d8")
@@ -342,7 +361,7 @@ private fun Btn(text: String, kind: String = "quiet", selected: Boolean = false,
         else -> Ink
     }
     val shape = RoundedCornerShape(if (primary) 16.dp else if (kind == "danger") 15.dp else 24.dp)
-    Box(Modifier.clickable(src, null, onClick = onClick)) {
+    Box(Modifier.scale(pressSc * idlePulse).clickable(src, null, onClick = onClick)) {
         if (primary) Box(Modifier.matchParentSize().offset(y = 4.dp).background(GreenShadow, shape))
         Box(
             Modifier.offset { IntOffset(0, if (pressed && primary) 6 else 0) }
@@ -491,7 +510,14 @@ private fun GameCard(g: Game, w: Dp, solved: Int, onClick: () -> Unit) {
     val completed = solved >= GOAL
     val wide = Art.tileWide(g.icon)
     val shape = RoundedCornerShape(22.dp)
-    Box(Modifier.size(w, 294.dp).clickable(onClick = onClick)) {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val sc = rememberPressScale(pressed, 0.96f)
+    Box(
+        Modifier.size(w, 294.dp)
+            .graphicsLayer { scaleX = sc; scaleY = sc }
+            .clickable(src, null, onClick = onClick),
+    ) {
         Box(Modifier.fillMaxWidth().height(290.dp).offset(y = 4.dp).background(hex("#e8e9de"), shape))
         Column(Modifier.fillMaxWidth().height(290.dp).background(Color.White, shape).border(1.dp, hex("#e6e6d9"), shape)) {
             Box(Modifier.fillMaxWidth().height(140.dp).background(cardBg(g.color), RoundedCornerShape(topStart = 21.dp, topEnd = 21.dp)), contentAlignment = Alignment.Center) {
@@ -536,155 +562,302 @@ private fun GameScreen(s: JardimState) {
     val scroll = rememberScrollState()
     var scrollEnabled by remember(q) { mutableStateOf(true) }
     val surface by animateColorAsState(hex(p.surface), tween(250), label = "surface")
-    Column(Modifier.verticalScroll(scroll, enabled = scrollEnabled)) {
-        Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-            Btn("← Jardim") { s.home() }
-            Spacer(Modifier.width(16.dp))
-            Logo()
-            Spacer(Modifier.weight(1f))
-            Btn(if (s.voice) "♪ Som ligado" else "♪ Som desligado") { s.toggleVoice() }
-        }
-        Column(
-            Modifier.padding(top = 12.dp).fillMaxWidth().background(surface, RoundedCornerShape((p.radius + 8).dp)).padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(Modifier.fillMaxWidth()) {
-                T(gameById(s.game).name, sans(15, Muted)); Spacer(Modifier.weight(1f)); T("Descoberta ${s.round + 1} de ${s.length}", sans(15, Muted))
+    val enterAlpha = remember(q) { Animatable(0f) }
+    val enterScale = remember(q) { Animatable(0.95f) }
+    LaunchedEffect(q) {
+        launch { enterAlpha.animateTo(1f, tween(220)) }
+        launch { enterScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)) }
+    }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.verticalScroll(scroll, enabled = scrollEnabled)) {
+            Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                Btn("← Jardim") { s.home() }
+                Spacer(Modifier.width(16.dp))
+                Logo()
+                Spacer(Modifier.weight(1f))
+                Btn(if (s.voice) "♪ Som ligado" else "♪ Som desligado") { s.toggleVoice() }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                repeat(s.length) { i ->
-                    val sz = if (i == s.round) 14.dp else 12.dp
-                    Box(Modifier.size(sz).then(when {
-                        i < s.round -> Modifier.background(Green, CircleShape)
-                        i == s.round -> Modifier.background(Gold, CircleShape)
-                        else -> Modifier.border(1.5.dp, hex("#c9d3bf"), CircleShape)
-                    }))
+            Column(
+                Modifier.padding(top = 12.dp).fillMaxWidth()
+                    .graphicsLayer {
+                        alpha = enterAlpha.value
+                        scaleX = enterScale.value
+                        scaleY = enterScale.value
+                    }
+                    .background(surface, RoundedCornerShape((p.radius + 8).dp)).padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(Modifier.fillMaxWidth()) {
+                    T(gameById(s.game).name, sans(15, Muted)); Spacer(Modifier.weight(1f)); T("Descoberta ${s.round + 1} de ${s.length}", sans(15, Muted))
                 }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                T(q.prompt, serif(30).copy(textAlign = TextAlign.Center), Modifier.weight(1f, fill = false))
-                Box(Modifier.size(52.dp).background(Color.White, CircleShape).border(1.dp, Line, CircleShape).clickable { s.listen() }, contentAlignment = Alignment.Center) {
-                    T("🔊", sans(22, Green))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    repeat(s.length) { i ->
+                        val isDone = i < s.round || (i == s.round && s.correct)
+                        val isCurrent = i == s.round
+                        val sz by animateDpAsState(if (isCurrent) 16.dp else 12.dp, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "dotSz")
+                        val dotColor by animateColorAsState(if (isDone) Green else if (isCurrent) Gold else Color.Transparent, tween(220), label = "dotColor")
+                        val dotPop = rememberPopScale(isDone, settleScale = 1f, peakScale = 1.38f)
+                        Box(
+                            Modifier.size(sz).scale(dotPop).background(dotColor, CircleShape)
+                                .then(if (!isDone && !isCurrent) Modifier.border(1.5.dp, hex("#c9d3bf"), CircleShape) else Modifier),
+                        )
+                    }
                 }
-            }
-            val subtitle = when (q.mode) {
-                "memory" -> "Toque nas cartas para descobrir os desenhos."
-                "drag_fit" -> "Arraste cada forma até a sombra igual (ou toque na peça e depois na sombra)."
-                "puzzle" -> "Arraste ou toque para encaixar cada pedacinho na figura."
-                "trace" -> "Deslize o dedo pelo caminho pontilhado até o fim."
-                "arrows" -> "Escolha as setas para levar o coelho até a maçã."
-                "music" -> "Ouça as notas e toque nos botões na mesma ordem."
-                else -> "Toque na resposta que você escolheu."
-            }
-            T(subtitle, sans(15, Muted))
-            when (q.mode) {
-                "memory" -> {
-                    FlowRow(Modifier.width(((if (q.cards.size <= 4) 2 else 4) * 156).dp), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        q.cards.forEachIndexed { i, c ->
-                            val isMatched = i in s.matched; val open = isMatched || i in s.revealed
-                            val sh = RoundedCornerShape(20.dp)
-                            Box(Modifier.size(140.dp, 145.dp).clickable(enabled = !isMatched) { scope.launch { s.flip(i) } }) {
-                                Box(Modifier.fillMaxWidth().height(140.dp).offset(y = 5.dp).background(if (isMatched) hex("#95b681") else hex("#c3d2b4"), sh))
-                                Box(
-                                    Modifier.size(140.dp).background(if (isMatched) hex("#eff5e9") else if (open) hex("#fffdf7") else hex("#e2ead6"), sh)
-                                        .border(2.dp, if (isMatched) hex("#95b681") else if (open) hex("#d8cba5") else hex("#c5d6b7"), sh).padding(22.dp),
-                                ) { Art(Art.icon(if (open) c.kind else "leaf"), 96.dp, 96.dp) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    T(q.prompt, serif(30).copy(textAlign = TextAlign.Center), Modifier.weight(1f, fill = false))
+                    val listenSrc = remember { MutableInteractionSource() }
+                    val listenPressed by listenSrc.collectIsPressedAsState()
+                    Box(
+                        Modifier.size(52.dp).scale(rememberPressScale(listenPressed, 0.88f))
+                            .background(if (listenPressed) hex("#e0eddc") else Color.White, CircleShape)
+                            .border(1.5.dp, if (listenPressed) Green else Line, CircleShape)
+                            .clickable(listenSrc, null) { s.listen() },
+                        contentAlignment = Alignment.Center,
+                    ) { T("🔊", sans(22, Green)) }
+                }
+                val subtitle = when (q.mode) {
+                    "memory" -> "Toque nas cartas para descobrir os desenhos."
+                    "drag_fit" -> "Arraste cada forma até a sombra igual (ou toque na peça e depois na sombra)."
+                    "puzzle" -> "Arraste ou toque para encaixar cada pedacinho na figura."
+                    "trace" -> "Deslize o dedo pelo caminho pontilhado até o fim."
+                    "arrows" -> "Escolha as setas para levar o coelho até a maçã."
+                    "music" -> "Ouça as notas e toque nos botões na mesma ordem."
+                    else -> "Toque na resposta que você escolheu."
+                }
+                T(subtitle, sans(15, Muted))
+                when (q.mode) {
+                    "memory" -> {
+                        FlowRow(Modifier.width(((if (q.cards.size <= 4) 2 else 4) * 156).dp), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            q.cards.forEachIndexed { i, c ->
+                                key(q, i) {
+                                    MemoryCard(
+                                        kind = c.kind,
+                                        open = (i in s.matched) || (i in s.revealed),
+                                        isMatched = i in s.matched,
+                                        isWrong = s.busy && (i in s.revealed),
+                                        onClick = { scope.launch { s.flip(i) } },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    "drag_fit" -> q.dragFit?.let {
+                        DragFitBoard(
+                            data = it,
+                            keySeed = q,
+                            correct = s.correct,
+                            onTry = { s.recordTryPublic() },
+                            onComplete = { s.completeInteractive() },
+                            onGestureActiveChanged = { active -> scrollEnabled = !active },
+                            playTone = { idx -> s.playNote(idx) },
+                            onRetryTone = { s.playRetry() },
+                            speak = { msg -> s.speak(msg) },
+                        )
+                    }
+                    "puzzle" -> q.puzzle?.let {
+                        PuzzleBoard(
+                            data = it,
+                            keySeed = q,
+                            correct = s.correct,
+                            onTry = { s.recordTryPublic() },
+                            onComplete = { s.completeInteractive() },
+                            onGestureActiveChanged = { active -> scrollEnabled = !active },
+                            playTone = { idx -> s.playNote(idx) },
+                            onRetryTone = { s.playRetry() },
+                            speak = { msg -> s.speak(msg) },
+                        )
+                    }
+                    "trace" -> q.trace?.let {
+                        TraceBoard(
+                            data = it,
+                            keySeed = q,
+                            correct = s.correct,
+                            onComplete = { s.completeInteractive() },
+                            onGestureActiveChanged = { active -> scrollEnabled = !active },
+                            playTone = { idx -> s.playNote(idx) },
+                        )
+                    }
+                    "arrows" -> q.arrows?.let {
+                        ArrowsBoard(
+                            data = it,
+                            keySeed = q,
+                            correct = s.correct,
+                            onTry = { s.recordTryPublic() },
+                            onComplete = { s.completeInteractive() },
+                            playTone = { idx -> s.playNote(idx) },
+                            onRetryTone = { s.playRetry() },
+                            speak = { msg -> s.speak(msg) },
+                        )
+                    }
+                    "music" -> q.music?.let {
+                        MusicBoard(
+                            data = it,
+                            keySeed = q,
+                            correct = s.correct,
+                            speechDoneSerial = s.speechDoneSerial,
+                            voiceEnabled = s.voice,
+                            onTry = { s.recordTryPublic() },
+                            onComplete = { s.completeInteractive() },
+                            playTone = { idx -> s.playNote(idx) },
+                            onRetryTone = { s.playRetry() },
+                            speak = { msg -> s.speak(msg) },
+                        )
+                    }
+                    else -> {
+                        q.scene?.let { SceneView(s, it) }
+                        FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                            q.options.forEachIndexed { i, o ->
+                                key(q, i) { Choice(s, q, i, o.visual) { scope.launch { s.answer(i) } } }
                             }
                         }
                     }
                 }
-                "drag_fit" -> q.dragFit?.let {
-                    DragFitBoard(
-                        data = it,
-                        keySeed = q,
-                        correct = s.correct,
-                        onTry = { s.recordTryPublic() },
-                        onComplete = { s.completeInteractive() },
-                        onGestureActiveChanged = { active -> scrollEnabled = !active },
-                        playTone = { idx -> s.playNote(idx) },
-                        speak = { msg -> s.speak(msg) },
+                Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(1.dp).background(Line))
+                Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val fb = s.feedback
+                    val fbColor by animateColorAsState(
+                        when (fb) { "success" -> Success; "retry" -> hex("#a94f3a"); else -> Ink },
+                        tween(180),
+                        label = "fbColor",
                     )
-                }
-                "puzzle" -> q.puzzle?.let {
-                    PuzzleBoard(
-                        data = it,
-                        keySeed = q,
-                        correct = s.correct,
-                        onTry = { s.recordTryPublic() },
-                        onComplete = { s.completeInteractive() },
-                        onGestureActiveChanged = { active -> scrollEnabled = !active },
-                        playTone = { idx -> s.playNote(idx) },
-                        speak = { msg -> s.speak(msg) },
+                    T(
+                        when (fb) { "success" -> "★ Você descobriu! Muito bem."; "hint" -> q.hint; "retry" -> "Vamos tentar de novo? ${q.hint}"; else -> "Vamos descobrir juntos?" },
+                        if (fb == "success") serif(18, fbColor) else sans(17, fbColor), Modifier.weight(1f),
                     )
-                }
-                "trace" -> q.trace?.let {
-                    TraceBoard(
-                        data = it,
-                        keySeed = q,
-                        correct = s.correct,
-                        onComplete = { s.completeInteractive() },
-                        onGestureActiveChanged = { active -> scrollEnabled = !active },
-                        playTone = { idx -> s.playNote(idx) },
-                    )
-                }
-                "arrows" -> q.arrows?.let {
-                    ArrowsBoard(
-                        data = it,
-                        keySeed = q,
-                        correct = s.correct,
-                        onTry = { s.recordTryPublic() },
-                        onComplete = { s.completeInteractive() },
-                        playTone = { idx -> s.playNote(idx) },
-                        speak = { msg -> s.speak(msg) },
-                    )
-                }
-                "music" -> q.music?.let {
-                    MusicBoard(
-                        data = it,
-                        keySeed = q,
-                        correct = s.correct,
-                        onTry = { s.recordTryPublic() },
-                        onComplete = { s.completeInteractive() },
-                        playTone = { idx -> s.playNote(idx) },
-                        speak = { msg -> s.speak(msg) },
-                    )
-                }
-                else -> {
-                    q.scene?.let { SceneView(s, it) }
-                    FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                        q.options.forEachIndexed { i, o -> Choice(s, q, i, o.visual) { scope.launch { s.answer(i) } } }
-                    }
+                    if (s.correct) Btn(if (s.round + 1 == s.length) "Ver meu jardim →" else "Próxima descoberta →", "primary", pulse = true) { s.next() }
+                    else Btn(if (fb == "idle") "Uma dica" else "Ouvir dica") { s.hint() }
                 }
             }
-            Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(1.dp).background(Line))
-            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
-                val fb = s.feedback
-                T(
-                    when (fb) { "success" -> "★ Você descobriu! Muito bem."; "hint" -> q.hint; "retry" -> "Vamos tentar de novo? ${q.hint}"; else -> "Vamos descobrir juntos?" },
-                    if (fb == "success") serif(18, Success) else sans(17), Modifier.weight(1f),
-                )
-                if (s.correct) Btn(if (s.round + 1 == s.length) "Ver meu jardim →" else "Próxima descoberta →", "primary") { s.next() }
-                else Btn(if (fb == "idle") "Uma dica" else "Ouvir dica") { s.hint() }
+            Spacer(Modifier.height(20.dp))
+        }
+        CelebrationBurst(active = s.correct, triggerKey = q to s.correct)
+    }
+}
+
+@Composable
+private fun MemoryCard(kind: String, open: Boolean, isMatched: Boolean, isWrong: Boolean, onClick: () -> Unit) {
+    val rot by animateFloatAsState(
+        targetValue = if (open) 180f else 0f,
+        animationSpec = tween(280),
+        label = "flipRot",
+    )
+    val matchPop = rememberPopScale(isMatched, settleScale = 1f, peakScale = 1.13f)
+    val shake = rememberShake(if (isWrong) 1 else 0)
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val pressSc = rememberPressScale(pressed, 0.92f)
+    val sh = RoundedCornerShape(20.dp)
+    val borderC by animateColorAsState(
+        when {
+            isMatched -> hex("#5a9659")
+            isWrong -> hex("#d97a63")
+            open -> hex("#d8cba5")
+            else -> hex("#c5d6b7")
+        },
+        tween(160),
+        label = "memBorder",
+    )
+    val bgC by animateColorAsState(
+        when {
+            isMatched -> hex("#e3f2db")
+            isWrong -> hex("#fde2da")
+            open -> hex("#fffdf7")
+            else -> hex("#e2ead6")
+        },
+        tween(160),
+        label = "memBg",
+    )
+
+    Box(
+        Modifier.size(140.dp, 145.dp)
+            .graphicsLayer {
+                translationX = if (isWrong) shake.offsetXdp * density else 0f
+                rotationZ = if (isWrong) shake.rotationDeg else 0f
+                scaleX = pressSc * matchPop
+                scaleY = pressSc * matchPop
+                rotationY = rot
+                cameraDistance = 12f * density
+            }
+            .clickable(src, null, enabled = !isMatched, onClick = onClick),
+    ) {
+        Box(Modifier.fillMaxWidth().height(140.dp).offset(y = 5.dp).background(if (isMatched) hex("#78a36d") else if (isWrong) hex("#d97a63") else hex("#c3d2b4"), sh))
+        Box(
+            Modifier.size(140.dp).background(bgC, sh).border(if (isMatched || isWrong) 2.5.dp else 2.dp, borderC, sh).padding(22.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (rot <= 90f) {
+                Art(Art.icon("leaf"), 96.dp, 96.dp)
+            } else {
+                Box(Modifier.graphicsLayer { rotationY = 180f }) {
+                    Art(Art.icon(kind), 96.dp, 96.dp)
+                }
             }
         }
-        Spacer(Modifier.height(20.dp))
+        if (isMatched) {
+            val badgePop = rememberAppearPop("mem-star-$kind", 0.3f, 1.35f)
+            Box(
+                Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp)
+                    .graphicsLayer { rotationY = 180f; scaleX = badgePop; scaleY = badgePop }
+                    .size(28.dp).background(Green, CircleShape).border(2.dp, Color.White, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { T("★", sans(14, hex("#ffe287"))) }
+        }
     }
 }
 
 @Composable
 private fun Choice(s: JardimState, q: Question, i: Int, v: Visual, onClick: () -> Unit) {
     val right = s.correct && i == q.answer
+    val dimmed = s.correct && !right
     val retry = s.wiggle == i
-    val x = remember { Animatable(0f) }
-    LaunchedEffect(s.wiggleSerial, retry) {
-        if (retry) for (to in listOf(-6f, 6f, -4f, 4f, 0f)) x.animateTo(to, tween(80))
-    }
+    val shake = rememberShake(if (retry) s.wiggleSerial else 0)
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val pressSc = rememberPressScale(pressed, 0.92f)
+    val rightPop = rememberPopScale(right, settleScale = 1.05f, peakScale = 1.15f)
+    val dimSc by animateFloatAsState(if (dimmed) 0.94f else 1f, tween(220), label = "dimSc")
+    val dimAlpha by animateFloatAsState(if (dimmed) 0.48f else 1f, tween(220), label = "dimAlpha")
     val sh = RoundedCornerShape(min(q.presentation.radius, 40).dp)
-    val bg by animateColorAsState(if (right) hex("#e1eed8") else if (retry) hex("#f8ebdb") else Color.White, tween(150), label = "bg")
-    Box(Modifier.size(150.dp, 146.dp).graphicsLayer { translationX = x.value * density }.clickable(enabled = !s.correct, onClick = onClick)) {
-        Box(Modifier.fillMaxWidth().height(140.dp).offset(y = 6.dp).background(if (right) hex("#78a36d") else hex("#e3e6d6"), sh))
-        Box(Modifier.size(150.dp, 140.dp).background(bg, sh).border(2.dp, if (right) hex("#78a36d") else hex("#e5e7d9"), sh).padding(13.dp), contentAlignment = Alignment.Center) {
+    val bg by animateColorAsState(
+        when { right -> hex("#dff0d4"); retry -> hex("#fde2da"); else -> Color.White },
+        tween(150),
+        label = "bg",
+    )
+    val borderC by animateColorAsState(
+        when { right -> hex("#5a9659"); retry -> hex("#d97a63"); pressed -> Green; else -> hex("#e5e7d9") },
+        tween(150),
+        label = "borderC",
+    )
+    val shadowC = when { right -> hex("#5a9659"); retry -> hex("#d97a63"); else -> hex("#e3e6d6") }
+
+    Box(
+        Modifier.size(150.dp, 146.dp)
+            .graphicsLayer {
+                translationX = if (retry) shake.offsetXdp * density else 0f
+                translationY = if (right) -4f * density else 0f
+                rotationZ = if (retry) shake.rotationDeg else 0f
+                scaleX = pressSc * rightPop * dimSc
+                scaleY = pressSc * rightPop * dimSc
+                alpha = dimAlpha
+            }
+            .clickable(src, null, enabled = !s.correct, onClick = onClick),
+    ) {
+        Box(Modifier.fillMaxWidth().height(140.dp).offset(y = if (pressed) 2.dp else 6.dp).background(shadowC, sh))
+        Box(
+            Modifier.size(150.dp, 140.dp).offset(y = if (pressed) 2.dp else 0.dp)
+                .background(bg, sh).border(if (right || retry || pressed) 3.dp else 2.dp, borderC, sh)
+                .padding(13.dp),
+            contentAlignment = Alignment.Center,
+        ) {
             VisualView(v, q)
+        }
+        if (right) {
+            val badgePop = rememberAppearPop("choice-star-${q.hashCode()}-$i", 0.25f, 1.4f)
+            Box(
+                Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-8).dp).scale(badgePop)
+                    .size(34.dp).background(Green, CircleShape).border(2.5.dp, Color.White, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { T("★", sans(17, hex("#ffe287"))) }
         }
     }
 }
@@ -720,9 +893,20 @@ private fun Missing(w: Dp, h: Dp) = Box(
 private fun AppleItem(s: JardimState, idx: Int, size: Dp) {
     val p = s.q!!.presentation
     val on = idx in s.counted
+    val pop = rememberPopScale(on, settleScale = 1.06f, peakScale = 1.24f)
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val pressSc = rememberPressScale(pressed, 0.88f)
+    val bg by animateColorAsState(if (on) hex("#e0eddc") else Color.Transparent, tween(150), label = "appleBg")
     Box(
-        Modifier.size(size).then(if (on) Modifier.background(hex("#e0eddc"), CircleShape).border(2.dp, hex("#78a36d"), CircleShape) else Modifier)
-            .clickable { s.countItem(idx) }.padding(4.dp),
+        Modifier.size(size)
+            .graphicsLayer { scaleX = pop * pressSc; scaleY = pop * pressSc }
+            .background(bg, CircleShape)
+            .then(if (on) Modifier.border(2.dp, hex("#5a9659"), CircleShape) else Modifier)
+            .clickable(src, null) {
+                s.countItem(idx)
+                if (idx in s.counted) s.playNote((s.counted.size - 1) % 4)
+            }.padding(4.dp),
     ) { Art(Art.icon("apple", p.itemColor), size - 8.dp, size - 8.dp, Modifier.rotate(p.rotation[idx % 24].toFloat())) }
 }
 
@@ -805,47 +989,50 @@ private fun SceneView(s: JardimState, sc: Scene) {
 private fun FinishScreen(s: JardimState) {
     s.version
     val d = s.dailySolved(s.game)
-    val scale = remember { Animatable(0.6f) }
+    val scale = remember { Animatable(0.55f) }
     LaunchedEffect(Unit) { scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy)) }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-        Header(s)
-        Spacer(Modifier.height(30.dp))
-        Art(Art.icon("flower"), 130.dp, 130.dp, Modifier.scale(scale.value))
-        T("A CURIOSIDADE FLORESCEU!", eyebrowStyle)
-        T(if (s.length == 1) "Uma nova descoberta!" else "${s.length} novas descobertas!", serif(40))
-        T(if (d >= GOAL) "✓ Atividade feita hoje!" else "$d de 5 descobertas hoje", serif(18, Success))
-        Spacer(Modifier.height(8.dp))
-        T("Você observou, tentou e aprendeu.", sans(17, Muted))
-        T("Que tal alongar o corpo e olhar o mundo lá fora?", sans(17, Muted))
-        T("★ ".repeat(s.length), sans(22, Gold))
-        s.currentOfflineIdea()?.let { idea ->
-            Column(
-                Modifier.padding(top = 14.dp).widthIn(max = 580.dp).fillMaxWidth()
-                    .background(hex("#eaf0e2"), RoundedCornerShape(22.dp))
-                    .border(1.dp, hex("#d4dfc7"), RoundedCornerShape(22.dp))
-                    .padding(horizontal = 22.dp, vertical = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    T("BRINCAR FORA DA TELA • ${GROUPS[s.level].label.uppercase()}", eyebrowStyle)
-                    Spacer(Modifier.weight(1f))
-                    Box(Modifier.background(Color.White, RoundedCornerShape(10.dp)).border(1.dp, hex("#d4dfc7"), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 4.dp)) {
-                        T(OfflineCatalog.eixoLabel(idea.eixo), sans(12, Success))
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+            Header(s)
+            Spacer(Modifier.height(30.dp))
+            Art(Art.icon("flower"), 130.dp, 130.dp, Modifier.scale(scale.value))
+            T("A CURIOSIDADE FLORESCEU!", eyebrowStyle)
+            T(if (s.length == 1) "Uma nova descoberta!" else "${s.length} novas descobertas!", serif(40))
+            T(if (d >= GOAL) "✓ Atividade feita hoje!" else "$d de 5 descobertas hoje", serif(18, Success))
+            Spacer(Modifier.height(8.dp))
+            T("Você observou, tentou e aprendeu.", sans(17, Muted))
+            T("Que tal alongar o corpo e olhar o mundo lá fora?", sans(17, Muted))
+            T("★ ".repeat(s.length), sans(22, Gold))
+            s.currentOfflineIdea()?.let { idea ->
+                Column(
+                    Modifier.padding(top = 14.dp).widthIn(max = 580.dp).fillMaxWidth()
+                        .background(hex("#eaf0e2"), RoundedCornerShape(22.dp))
+                        .border(1.dp, hex("#d4dfc7"), RoundedCornerShape(22.dp))
+                        .padding(horizontal = 22.dp, vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        T("BRINCAR FORA DA TELA • ${GROUPS[s.level].label.uppercase()}", eyebrowStyle)
+                        Spacer(Modifier.weight(1f))
+                        Box(Modifier.background(Color.White, RoundedCornerShape(10.dp)).border(1.dp, hex("#d4dfc7"), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                            T(OfflineCatalog.eixoLabel(idea.eixo), sans(12, Success))
+                        }
+                    }
+                    T(idea.titulo, serif(20))
+                    if (idea.foco.isNotEmpty()) T(idea.foco, sans(14, Muted))
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        T("${OfflineCatalog.modoLabel(idea.modo)} • ${idea.fonte}", sans(13, EyebrowC), Modifier.weight(1f))
+                        Btn("Outra ideia ↻") { s.nextOfflineIdea() }
                     }
                 }
-                T(idea.titulo, serif(20))
-                if (idea.foco.isNotEmpty()) T(idea.foco, sans(14, Muted))
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    T("${OfflineCatalog.modoLabel(idea.modo)} • ${idea.fonte}", sans(13, EyebrowC), Modifier.weight(1f))
-                    Btn("Outra ideia ↻") { s.nextOfflineIdea() }
-                }
             }
+            Spacer(Modifier.height(16.dp))
+            Btn("Voltar para o jardim", "primary") { s.home() }
+            Spacer(Modifier.height(10.dp))
+            T("Cada tentativa faz parte de aprender.", sans(14, Muted))
+            Spacer(Modifier.height(24.dp))
         }
-        Spacer(Modifier.height(16.dp))
-        Btn("Voltar para o jardim", "primary") { s.home() }
-        Spacer(Modifier.height(10.dp))
-        T("Cada tentativa faz parte de aprender.", sans(14, Muted))
-        Spacer(Modifier.height(24.dp))
+        CelebrationBurst(active = true, triggerKey = "finish-${s.game}-${s.total}")
     }
 }
 
@@ -900,7 +1087,7 @@ private fun ModalLayer(s: JardimState) {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { GROUPS.forEach { g -> Btn(g.label, "pill", g.id == s.group) { s.setGroup(g.id) } } }
                         T("Narração em português", serif(18))
                         Btn(if (s.voice) "Ligada — toque para desligar" else "Desligada — toque para ligar") { s.toggleVoice() }
-                        T("Usa a voz do Android. O primeiro uso pode exigir uma voz pt-BR já instalada. As atividades funcionam sem áudio.", sans(13, Muted))
+                        T("Voz brasileira gravada em alta qualidade dentro do app (100% offline). Se alguma frase nova não tiver gravação, usa a voz do Android como apoio.", sans(13, Muted))
                         T("Descobertas por atividade · ${GROUPS[s.level].label}", serif(18))
                         GAMES.filter { it.min <= s.level }.forEach { g ->
                             Row(Modifier.fillMaxWidth()) { T(g.name, sans(14)); Spacer(Modifier.weight(1f)); T("${s.dailySolved(g.id)}/5 hoje · ${s.stat(g.id).solved} no total", sans(14, Muted)) }

@@ -1,6 +1,7 @@
 // Currículo do Jardim das Descobertas (2 a 5 anos) — Kotlin puro, determinístico.
 package org.jardim.descobertas.kt
 
+import java.security.MessageDigest
 import java.security.SecureRandom
 import kotlin.math.PI
 import kotlin.math.cos
@@ -47,6 +48,11 @@ fun hash(text: String): Long {
 
 fun seedFor(day: String, group: String, game: String, round: Long, entry: Long) = hash("$day|$group|$game|$round|$entry")
 fun entrySeed(): Long = SecureRandom().nextInt().toLong() and M32
+
+fun voiceClipKey(text: String): String {
+    val bytes = MessageDigest.getInstance("SHA-256").digest(text.trim().toByteArray(Charsets.UTF_8))
+    return bytes.take(6).joinToString("") { "%02x".format(it) } + ".ogg"
+}
 
 data class Group(val id: String, val label: String, val name: String, val max: Int, val pairs: Int)
 data class Game(val id: String, val name: String, val skill: String, val icon: String, val color: String, val min: Int, val category: String)
@@ -125,7 +131,7 @@ val CATEGORIES = listOf(
 
 private class Clr(val id: String, val nameMasc: String, val nameFem: String, val hex: String)
 private val COLORS = listOf(
-    Clr("coral", "vermelho", "vermelha", "#eb6d58"),
+    Clr("coral", "vermelho", "vermelha", "#e25747"),
     Clr("blue", "azul", "azul", "#589cd4"),
     Clr("yellow", "amarelo", "amarela", "#efbd46"),
     Clr("green", "verde", "verde", "#60a786"),
@@ -243,6 +249,8 @@ data class MusicData(val padCount: Int, val sequence: List<Int>)
 class Question(val game: String) {
     var mode: String = "choice"
     var prompt = ""; var spokenPrompt = ""; var hint = ""; var story = ""; var memory = false
+    var promptClips: List<String> = emptyList()
+    var hintClips: List<String> = emptyList()
     var options: List<Option> = emptyList(); var answer = 0
     var cards: List<Card> = emptyList(); var scene: Scene? = null
     var dragFit: DragFitData? = null
@@ -254,6 +262,20 @@ class Question(val game: String) {
     fun setOptions(r: Rng, correct: String, items: List<Option>) {
         options = r.shuffle(items)
         answer = max(0, options.indexOfFirst { it.id == correct })
+    }
+    fun promptSegments(): List<String> {
+        val out = ArrayList<String>()
+        if (story.isNotBlank()) out += story.trim()
+        if (promptClips.isNotEmpty()) out.addAll(promptClips.map { it.trim() }.filter { it.isNotEmpty() })
+        else if (prompt.isNotBlank()) out += prompt.trim()
+        return out
+    }
+    fun hintSegments(includeStory: Boolean = true): List<String> {
+        val out = ArrayList<String>()
+        if (includeStory && story.isNotBlank()) out += story.trim()
+        if (hintClips.isNotEmpty()) out.addAll(hintClips.map { it.trim() }.filter { it.isNotEmpty() })
+        else if (hint.isNotBlank()) out += hint.trim()
+        return out
     }
 }
 
@@ -408,6 +430,7 @@ private fun novos(q: Question, game: String, level: Int, seed: Long): Boolean {
             q.scene = Scene("object-model", icon = model)
             q.setOptions(r, answer, ids.map { Option(it, ICON_LABELS.getValue(it), icon(it)) })
             q.spokenPrompt = "${q.prompt} Temos: ${joinPt(q.options.map { it.label })}."
+            q.promptClips = listOf(q.prompt, "Temos:") + q.options.map { it.label }
         }
         "sound_start" -> {
             val letters = INITIAL_SOUND_GROUPS.keys.toList()
@@ -426,10 +449,11 @@ private fun novos(q: Question, game: String, level: Int, seed: Long): Boolean {
             q.scene = Scene("object-model", icon = model)
             q.setOptions(r, answer, ids.map { Option(it, ICON_LABELS.getValue(it), icon(it)) })
             q.spokenPrompt = "${q.prompt} Temos: ${joinPt(q.options.map { it.label })}."
+            q.promptClips = listOf(q.prompt, "Temos:") + q.options.map { it.label }
         }
         "emotions" -> {
             val pool = if (level == 0) EMOTIONS.take(3) else EMOTIONS
-            val choices = if (level == 0) 2 else if (level == 1) 3 else 4
+            val choices = if (level == 0) 2 else 4
             if (level == 0) {
                 val target = r.pick(pool)
                 val opts = listOf(target) + r.shuffle(pool.filter { it.id != target.id }).takeN(choices - 1)
@@ -687,6 +711,7 @@ private fun extra(q: Question, game: String, level: Int, seed: Long): Boolean {
         "subtract" -> {
             val a = r.range(2, if (level == 2) 10 else 5); val b = r.range(1, a)
             q.prompt = "Havia $a maçãs. Tiramos $b. Quantas ficaram?"
+            q.promptClips = listOf("Havia $a maçãs.", "Tiramos $b. Quantas ficaram?")
             q.hint = "As maçãs riscadas saíram do grupo. Conte as que ficaram."
             q.scene = Scene("subtract", a = a, b = b)
             numbers(a - b, 0, if (level == 2) 10 else 6)
@@ -801,7 +826,7 @@ private fun vary(q: Question, seed: Long): Question {
     p.rotation = List(24) { r.below(17) - 8 }
     if (q.game == "colors") {
         for (o in q.options) o.visual.color = r.pick(when (o.id) {
-            "coral" -> listOf("#e46b5b", "#df6357", "#e67a69"); "blue" -> listOf("#548fc5", "#5b9cce", "#478bbb")
+            "coral" -> listOf("#e05445", "#d94b3d", "#e66050"); "blue" -> listOf("#548fc5", "#5b9cce", "#478bbb")
             "yellow" -> listOf("#edc14c", "#e6b73e", "#efc656"); else -> listOf("#60a277", "#6caa80", "#56976c")
         })
         q.scene?.color = q.options[q.answer].visual.color
