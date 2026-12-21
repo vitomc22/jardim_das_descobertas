@@ -22,6 +22,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -41,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -1038,11 +1040,17 @@ private fun FinishScreen(s: JardimState) {
 
 @Composable
 private fun ModalLayer(s: JardimState) {
+    s.version
     val gate = remember { listOf(6 + (0..3).random(), 6 + (0..3).random()) }
     var input by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
-    // Fundo escurecido simples (sem blur); consome os toques para não vazar à tela de trás.
-    Box(Modifier.fillMaxSize().background(Color(0xA8233B36)).clickable(remember { MutableInteractionSource() }, null) {}, contentAlignment = Alignment.Center) {
+    // Fundo escurecido simples (sem blur); consome os toques sem fundir toda a semântica do
+    // diálogo num único nó acessível (o que esconderia os botões do TalkBack e dos testes).
+    Box(
+        Modifier.fillMaxSize().background(Color(0xA8233B36))
+            .pointerInput(Unit) { detectTapGestures { } },
+        contentAlignment = Alignment.Center,
+    ) {
         BoxWithConstraints {
             Column(
                 Modifier.width(560.dp).heightIn(max = maxHeight * 0.9f).background(Paper, RoundedCornerShape(27.dp)).padding(30.dp).verticalScroll(rememberScrollState()),
