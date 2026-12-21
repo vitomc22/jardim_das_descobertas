@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -517,6 +518,7 @@ private fun GameCard(g: Game, w: Dp, solved: Int, onClick: () -> Unit) {
     val sc = rememberPressScale(pressed, 0.96f)
     Box(
         Modifier.size(w, 294.dp)
+            .testTag("game_card_${g.id}")
             .graphicsLayer { scaleX = sc; scaleY = sc }
             .clickable(src, null, onClick = onClick),
     ) {
@@ -633,6 +635,7 @@ private fun GameScreen(s: JardimState) {
                             q.cards.forEachIndexed { i, c ->
                                 key(q, i) {
                                     MemoryCard(
+                                        tag = "memory_card_$i",
                                         kind = c.kind,
                                         open = (i in s.matched) || (i in s.revealed),
                                         isMatched = i in s.matched,
@@ -737,7 +740,7 @@ private fun GameScreen(s: JardimState) {
 }
 
 @Composable
-private fun MemoryCard(kind: String, open: Boolean, isMatched: Boolean, isWrong: Boolean, onClick: () -> Unit) {
+private fun MemoryCard(tag: String, kind: String, open: Boolean, isMatched: Boolean, isWrong: Boolean, onClick: () -> Unit) {
     val rot by animateFloatAsState(
         targetValue = if (open) 180f else 0f,
         animationSpec = tween(280),
@@ -772,6 +775,7 @@ private fun MemoryCard(kind: String, open: Boolean, isMatched: Boolean, isWrong:
 
     Box(
         Modifier.size(140.dp, 145.dp)
+            .testTag(tag)
             .graphicsLayer {
                 translationX = if (isWrong) shake.offsetXdp * density else 0f
                 rotationZ = if (isWrong) shake.rotationDeg else 0f
@@ -834,6 +838,7 @@ private fun Choice(s: JardimState, q: Question, i: Int, v: Visual, onClick: () -
 
     Box(
         Modifier.size(150.dp, 146.dp)
+            .testTag("choice_$i")
             .graphicsLayer {
                 translationX = if (retry) shake.offsetXdp * density else 0f
                 translationY = if (right) -4f * density else 0f
@@ -1053,7 +1058,9 @@ private fun ModalLayer(s: JardimState) {
     ) {
         BoxWithConstraints {
             Column(
-                Modifier.width(560.dp).heightIn(max = maxHeight * 0.9f).background(Paper, RoundedCornerShape(27.dp)).padding(30.dp).verticalScroll(rememberScrollState()),
+                Modifier.width(560.dp).heightIn(max = maxHeight * 0.9f).background(Paper, RoundedCornerShape(27.dp)).padding(30.dp)
+                    .testTag("modal_scroll")
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 when (s.modal) {
