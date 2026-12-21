@@ -1040,6 +1040,7 @@ private fun FinishScreen(s: JardimState) {
 
 @Composable
 private fun ModalLayer(s: JardimState) {
+    s.version
     val gate = remember { listOf(6 + (0..3).random(), 6 + (0..3).random()) }
     var input by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
