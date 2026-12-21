@@ -42,6 +42,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -145,6 +146,7 @@ fun DragFitBoard(
                 )
                 Box(
                     Modifier.size(116.dp)
+                        .testTag("fit_slot_$slotId")
                         .graphicsLayer {
                             translationX = if (isWrong) shake.offsetXdp * this.density else 0f
                             rotationZ = if (isWrong) shake.rotationDeg else 0f
@@ -191,6 +193,7 @@ fun DragFitBoard(
                 val isDragging = draggingId == piece.id
                 Box(
                     Modifier.size(106.dp)
+                        .testTag("fit_piece_${piece.id}")
                         .zIndex(if (isDragging) 10f else if (isSel) 2f else 0f)
                         .onGloballyPositioned { coords -> pieceCoords[piece.id] = coords }
                         .pointerInput(piece.id, placed, correct) {
@@ -386,6 +389,7 @@ fun PuzzleBoard(
                             )
                             Box(
                                 Modifier.size(cellDp)
+                                    .testTag("puzzle_slot_$idx")
                                     .graphicsLayer {
                                         translationX = if (isWrong) shake.offsetXdp * this.density else 0f
                                         rotationZ = if (isWrong) shake.rotationDeg else 0f
@@ -439,6 +443,7 @@ fun PuzzleBoard(
                 val pc = pieceIdx % data.cols
                 Box(
                     Modifier.size(trayCellDp)
+                        .testTag("puzzle_piece_$pieceIdx")
                         .zIndex(if (isDrag) 10f else if (isSel) 2f else 0f)
                         .onGloballyPositioned { coords -> pieceCoords[pieceIdx] = coords }
                         .pointerInput(pieceIdx, placed, correct) {
@@ -588,7 +593,7 @@ fun TraceBoard(
         }
 
         Canvas(
-            Modifier.fillMaxSize().pointerInput(keySeed, correct) {
+            Modifier.fillMaxSize().testTag("trace_canvas").pointerInput(keySeed, correct) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
@@ -838,7 +843,7 @@ fun ArrowsBoard(
                     val pressed by src.collectIsPressedAsState()
                     val sc = rememberPressScale(pressed, 0.88f)
                     Box(
-                        Modifier.size(62.dp).scale(sc)
+                        Modifier.size(62.dp).testTag("arrow_$dir").scale(sc)
                             .background(if (pressed) uiColor("#e0eddc") else uiColor("#f3f6ef"), RoundedCornerShape(16.dp))
                             .border(2.dp, uiColor("#bfd0b6"), RoundedCornerShape(16.dp))
                             .clickable(src, null, enabled = !running && !correct && program.size < maxCmds) {
@@ -854,7 +859,7 @@ fun ArrowsBoard(
                 val backSrc = remember { MutableInteractionSource() }
                 val backPressed by backSrc.collectIsPressedAsState()
                 Box(
-                    Modifier.height(48.dp).scale(rememberPressScale(backPressed, 0.92f))
+                    Modifier.height(48.dp).testTag("arrow_back").scale(rememberPressScale(backPressed, 0.92f))
                         .background(uiColor("#eeeee4"), RoundedCornerShape(14.dp))
                         .border(1.dp, uiColor("#d5d8cb"), RoundedCornerShape(14.dp))
                         .clickable(backSrc, null, enabled = !running && program.isNotEmpty()) { program = program.dropLast(1) }
@@ -865,7 +870,7 @@ fun ArrowsBoard(
                 val clrSrc = remember { MutableInteractionSource() }
                 val clrPressed by clrSrc.collectIsPressedAsState()
                 Box(
-                    Modifier.height(48.dp).scale(rememberPressScale(clrPressed, 0.92f))
+                    Modifier.height(48.dp).testTag("arrow_clear").scale(rememberPressScale(clrPressed, 0.92f))
                         .background(uiColor("#eeeee4"), RoundedCornerShape(14.dp))
                         .border(1.dp, uiColor("#d5d8cb"), RoundedCornerShape(14.dp))
                         .clickable(clrSrc, null, enabled = !running && program.isNotEmpty()) { program = emptyList(); bunnyPos = data.start }
@@ -876,7 +881,7 @@ fun ArrowsBoard(
                 val goSrc = remember { MutableInteractionSource() }
                 val goPressed by goSrc.collectIsPressedAsState()
                 Box(
-                    Modifier.height(48.dp).scale(rememberPressScale(goPressed, 0.92f))
+                    Modifier.height(48.dp).testTag("arrow_go").scale(rememberPressScale(goPressed, 0.92f))
                         .background(if (program.isNotEmpty() && !running) uiColor("#347b65") else uiColor("#a8bcae"), RoundedCornerShape(14.dp))
                         .clickable(goSrc, null, enabled = !running && !correct && program.isNotEmpty()) { runProgram() }
                         .padding(horizontal = 22.dp),
@@ -1012,6 +1017,7 @@ fun MusicBoard(
                 )
                 Box(
                     Modifier.size(126.dp, 134.dp)
+                        .testTag("music_pad_$i")
                         .graphicsLayer {
                             translationX = if (isWrong) shake.offsetXdp * this.density else 0f
                             rotationZ = if (isWrong) shake.rotationDeg else 0f
@@ -1071,7 +1077,7 @@ fun MusicBoard(
         val repSrc = remember { MutableInteractionSource() }
         val repPressed by repSrc.collectIsPressedAsState()
         Box(
-            Modifier.height(44.dp).scale(rememberPressScale(repPressed, 0.93f))
+            Modifier.height(44.dp).testTag("music_replay").scale(rememberPressScale(repPressed, 0.93f))
                 .background(uiColor("#eeeee4"), RoundedCornerShape(22.dp))
                 .border(1.dp, uiColor("#d5d8cb"), RoundedCornerShape(22.dp))
                 .clickable(repSrc, null, enabled = !playing && !correct) { userStep = 0; replaySerial++ }
